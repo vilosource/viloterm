@@ -7,6 +7,36 @@ import '../core/plugins/plugin.dart';
 import '../widgets/welcome_content_widget.dart';
 
 /// Content provider for the welcome screen
+/// 
+/// Displays a welcome screen with quick actions for common tasks
+/// (terminal, SSH, HTML, folders) and a list of recent files.
+/// 
+/// ## Features
+/// - Quick action cards for common operations
+/// - Recent files list with caching (5-minute TTL)
+/// - Theme-aware responsive design
+/// - State serialization support
+/// 
+/// ## Usage
+/// ```dart
+/// final provider = WelcomeContentProvider();
+/// await provider.initialize();
+/// 
+/// final tab = TabModel(
+///   id: 'welcome-1',
+///   title: 'Welcome',
+///   contentType: 'welcome',
+/// );
+/// 
+/// final widget = provider.buildContent(context, tab);
+/// ```
+/// 
+/// ## Integration
+/// This provider integrates with:
+/// - Plugin Manager for registration
+/// - Tab System for content display
+/// - Service Locator for dependencies (future)
+/// - Event Bus for notifications (future)
 class WelcomeContentProvider extends ContentProvider {
   @override
   String get providerId => 'welcome';
