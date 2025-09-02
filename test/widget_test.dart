@@ -7,24 +7,26 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:viloterm/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('ViloTerm app launches successfully', (WidgetTester tester) async {
+    // Build our app with ProviderScope for Riverpod
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: ViloTermApp(),
+      ),
+    );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    // Let the app settle
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    // Verify that the app has a main window
+    expect(find.byType(MaterialApp), findsOneWidget);
+    
+    // Verify the app has rendered (checking for scaffold since content may vary)
+    expect(find.byType(Scaffold), findsOneWidget);
   });
 }
