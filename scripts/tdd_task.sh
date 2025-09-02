@@ -137,6 +137,16 @@ case $CURRENT_PHASE in
             echo "All phases successfully completed."
             rm -f $PHASE_FILE
             rm -f ".claude/test_count_$TASK_ID.txt"
+            
+            echo ""
+            echo "🔄 Checking for automatic next task progression..."
+            
+            # Try to auto-advance to next task
+            if [[ -x "$SCRIPT_DIR/auto_next_task.sh" ]]; then
+                "$SCRIPT_DIR/auto_next_task.sh"
+            else
+                echo "⚠️  Auto next task script not found - manual task selection required"
+            fi
         else
             echo "❌ Validation failed! Fix issues and try again."
         fi
