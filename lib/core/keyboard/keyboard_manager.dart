@@ -1,0 +1,306 @@
+import 'dart:convert';
+import 'package:flutter/services.dart';
+import 'key_binding.dart';
+import 'key_combination.dart';
+import 'key_sequence.dart';
+import 'key_context.dart';
+import '../services/service_locator.dart';
+import '../commands/command_executor.dart';
+import '../commands/command_context.dart';
+
+/// Manages keyboard shortcuts and key bindings
+class KeyboardManager {
+  final Map<String, KeyBinding> _bindings = {};
+  final Map<String, List<KeyBinding>> _shadowedBindings = {};
+  final Map<String, KeySequenceBinding> _sequences = {};
+  
+  KeyContext _currentContext = KeyContext({});
+  final List<KeyCombination> _sequenceBuffer = [];
+  DateTime? _sequenceStartTime;
+  String? _activeSequenceId;
+
+  /// Register a key binding
+  void registerKeyBinding(KeyBinding binding) {
+    final key = binding.toKey();
+    
+    if (_bindings.containsKey(key)) {
+      final existing = _bindings[key]!;
+      
+      // Handle conflict based on priority
+      if (binding.priority.value > existing.priority.value) {
+        // New binding has higher priority
+        _bindings[key] = binding;
+        _addShadowedBinding(key, existing);
+      } else if (binding.priority.value == existing.priority.value) {
+        // Same priority - conflict
+        throw KeyBindingConflictException(
+          'Key binding $key conflicts with existing binding ${existing.id}'
+        );
+      }
+      // Lower priority - ignore
+    } else {
+      _bindings[key] = binding;
+    }
+  }
+
+  /// Register a key sequence binding
+  void registerKeySequence(KeySequenceBinding binding) {
+    _sequences[binding.id] = binding;
+  }
+
+  /// Unregister a key binding by ID
+  void unregisterKeyBinding(String bindingId) {
+    _bindings.removeWhere((_, binding) => binding.id == bindingId);
+    
+    // Also remove from shadowed bindings
+    for (final key in _shadowedBindings.keys.toList()) {
+      _shadowedBindings[key]?.removeWhere((b) => b.id == bindingId);
+      if (_shadowedBindings[key]?.isEmpty ?? false) {
+        _shadowedBindings.remove(key);
+      }
+    }
+  }
+
+  /// Get a binding by key combination string
+  KeyBinding? getBinding(String keyString) {
+    final globalKey = '$keyString:global';
+    return _bindings[globalKey];
+  }
+
+  /// Get the active binding for a key string considering context
+  KeyBinding? getActiveBinding(String keyString) {
+    // Try context-specific bindings first
+    for (final binding in _bindings.values) {
+      if (binding.keyCombination.toKey() == keyString &&
+          binding.matchesContext(_currentContext)) {
+        return binding;
+      }
+    }
+
+    // Fall back to global bindings
+    final globalKey = '$keyString:global';
+    return _bindings[globalKey];
+  }
+
+  /// Get all registered bindings
+  List<KeyBinding> getAllBindings() {
+    return _bindings.values.toList();
+  }
+
+  /// Get shadowed bindings for a key
+  List<KeyBinding> getShadowedBindings(String keyString) {
+    final globalKey = '$keyString:global';
+    return _shadowedBindings[globalKey] ?? [];
+  }
+
+  /// Set the current context
+  void setContext(KeyContext context) {
+    _currentContext = context;
+  }
+
+  /// Handle a key event
+  Future<bool> handleKeyEvent(RawKeyEvent event) async {
+    // Only handle key down events
+    if (event is! RawKeyDownEvent) return false;
+
+    final keyCombo = KeyCombination.fromEvent(event);
+    
+    // Check for active sequence
+    if (_activeSequenceId != null) {
+      return await _handleSequenceKey(keyCombo);
+    }
+
+    // Check if this starts a sequence
+    final sequenceId = _findSequenceStart(keyCombo);
+    if (sequenceId != null) {
+      _startSequence(sequenceId, keyCombo);
+      return true;
+    }
+
+    // Handle single key binding
+    return await _handleSingleKey(keyCombo);
+  }
+
+  /// Load user bindings from JSON string
+  Future<void> loadUserBindingsFromJson(String jsonString) async {
+    final data = jsonDecode(jsonString) as Map<String, dynamic>;
+    final bindings = data['bindings'] as List;
+    
+    for (final bindingData in bindings) {
+      final binding = KeyBinding.fromJson(bindingData as Map<String, dynamic>);
+      registerKeyBinding(binding.copyWith(source: BindingSource.user));
+    }
+  }
+
+  /// Save user bindings to JSON string
+  Future<String> saveUserBindingsToJson() async {
+    final userBindings = _bindings.values
+        .where((b) => b.source == BindingSource.user)
+        .map((b) => b.toJson())
+        .toList();
+    
+    return jsonEncode({'bindings': userBindings});
+  }
+
+  /// Reset to default bindings
+  void resetToDefaults() {
+    _bindings.removeWhere((_, b) => b.source == BindingSource.user);
+    _shadowedBindings.clear();
+  }
+
+  /// Check if a sequence is currently active
+  bool get isSequenceActive => _activeSequenceId != null;
+
+  /// Execute command (wrapper for testing)
+  Future<bool> executeCommand(String commandId, {Map<String, dynamic>? parameters}) async {
+    try {
+      final executor = ServiceLocator.get<CommandExecutor>();
+      final context = CommandContext(
+        commandId: commandId,
+        parameters: parameters ?? {},
+        timestamp: DateTime.now(),
+      );
+      final result = await executor.execute(context);
+      return result.success;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /// Handle a single key combination
+  Future<bool> _handleSingleKey(KeyCombination keyCombo) async {
+    // Find matching binding considering context
+    KeyBinding? matchingBinding;
+
+    // First try to find context-specific binding
+    for (final binding in _bindings.values) {
+      if (binding.keyCombination == keyCombo && 
+          binding.matchesContext(_currentContext)) {
+        matchingBinding = binding;
+        break;
+      }
+    }
+
+    if (matchingBinding == null) return false;
+
+    // Execute the command
+    try {
+      final executor = ServiceLocator.get<CommandExecutor>();
+      final context = CommandContext(
+        commandId: matchingBinding.commandId,
+        parameters: matchingBinding.parameters,
+        timestamp: DateTime.now(),
+      );
+      final result = await executor.execute(context);
+      return result.success;
+    } catch (e) {
+      // Command execution failed, but we still consumed the event
+      return true;
+    }
+  }
+
+  /// Handle a key in an active sequence
+  Future<bool> _handleSequenceKey(KeyCombination keyCombo) async {
+    final sequence = _sequences[_activeSequenceId];
+    if (sequence == null) {
+      _clearSequence();
+      return false;
+    }
+
+    _sequenceBuffer.add(keyCombo);
+
+    // Check for timeout
+    if (_sequenceStartTime != null && sequence.timeoutMs != null) {
+      final elapsed = DateTime.now().difference(_sequenceStartTime!).inMilliseconds;
+      if (elapsed > sequence.timeoutMs!) {
+        _clearSequence();
+        return false;
+      }
+    }
+
+    // Check if sequence is complete
+    if (sequence.sequence.matches(_sequenceBuffer)) {
+      // Execute the command
+      try {
+        final executor = ServiceLocator.get<CommandExecutor>();
+        final context = CommandContext(
+          commandId: sequence.commandId,
+          parameters: sequence.parameters,
+          timestamp: DateTime.now(),
+        );
+        await executor.execute(context);
+        _clearSequence();
+        return true;
+      } catch (e) {
+        _clearSequence();
+        return true; // Still consumed the event
+      }
+    }
+
+    // Check if current buffer is still a valid prefix
+    if (!sequence.sequence.isPrefix(_sequenceBuffer)) {
+      _clearSequence();
+      return false; // Invalid sequence, don't consume
+    }
+
+    return true; // Valid prefix, consume the event
+  }
+
+  /// Find a sequence that starts with the given key combination
+  String? _findSequenceStart(KeyCombination keyCombo) {
+    for (final entry in _sequences.entries) {
+      if (entry.value.sequence.combinations.isNotEmpty &&
+          entry.value.sequence.combinations.first == keyCombo) {
+        return entry.key;
+      }
+    }
+    return null;
+  }
+
+  /// Start a key sequence
+  void _startSequence(String sequenceId, KeyCombination firstKey) {
+    _activeSequenceId = sequenceId;
+    _sequenceStartTime = DateTime.now();
+    _sequenceBuffer.clear();
+    _sequenceBuffer.add(firstKey);
+  }
+
+  /// Clear the active sequence
+  void _clearSequence() {
+    _activeSequenceId = null;
+    _sequenceStartTime = null;
+    _sequenceBuffer.clear();
+  }
+
+  /// Add a binding to the shadowed list
+  void _addShadowedBinding(String key, KeyBinding binding) {
+    _shadowedBindings.putIfAbsent(key, () => []).add(binding);
+  }
+}
+
+/// Represents a key sequence binding
+class KeySequenceBinding {
+  final String id;
+  final String commandId;
+  final KeySequence sequence;
+  final Map<String, dynamic> parameters;
+  final int? timeoutMs;
+
+  const KeySequenceBinding({
+    required this.id,
+    required this.commandId,
+    required this.sequence,
+    this.parameters = const {},
+    this.timeoutMs,
+  });
+}
+
+/// Exception thrown when key bindings conflict
+class KeyBindingConflictException implements Exception {
+  final String message;
+  
+  const KeyBindingConflictException(this.message);
+  
+  @override
+  String toString() => 'KeyBindingConflictException: $message';
+}
