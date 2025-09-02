@@ -318,7 +318,7 @@ void main() {
     
     test('should require at least a key', () {
       expect(
-        () => KeyCombination(key: LogicalKeyboardKey.none),
+        () => KeyCombination(key: LogicalKeyboardKey(0x00000000)),
         throwsA(isA<InvalidKeyBindingException>()),
       );
     });

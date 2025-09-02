@@ -317,7 +317,7 @@ void main() {
         () => KeyBinding(
           id: 'invalid-key',
           commandId: 'test.command',
-          keyCombination: KeyCombination(key: LogicalKeyboardKey.none),
+          keyCombination: KeyCombination(key: LogicalKeyboardKey(0x00000000)),
         ),
         throwsA(isA<InvalidKeyBindingException>()),
       );

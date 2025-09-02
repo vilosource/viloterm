@@ -705,7 +705,7 @@ void main() {
           id: 'invalid-binding',
           commandId: 'test.command',
           keyCombination: KeyCombination(
-            key: LogicalKeyboardKey.none, // Invalid key
+            key: LogicalKeyboardKey(0x00000000), // Invalid key
           ),
         )),
         throwsA(isA<InvalidKeyBindingException>()),

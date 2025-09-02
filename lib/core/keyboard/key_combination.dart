@@ -244,8 +244,8 @@ class KeyCombination {
 
   /// Validate that the key combination is valid
   static bool _isValidCombination(KeyCombination combination) {
-    // Cannot have only modifier keys
-    if (combination.key == LogicalKeyboardKey.none) {
+    // Check for invalid key IDs (0x00000000 represents invalid keys)
+    if (combination.key.keyId == 0x00000000) {
       return false;
     }
 

@@ -69,7 +69,14 @@ class KeyboardManager {
 
   /// Get the active binding for a key string considering context
   KeyBinding? getActiveBinding(String keyString) {
-    // Try context-specific bindings first
+    // Try direct lookup first for performance
+    final contextKey = '$keyString:${_currentContext.toString()}';
+    final directMatch = _bindings[contextKey];
+    if (directMatch?.matchesContext(_currentContext) == true) {
+      return directMatch;
+    }
+
+    // Try context-specific bindings
     for (final binding in _bindings.values) {
       if (binding.keyCombination.toKey() == keyString &&
           binding.matchesContext(_currentContext)) {
@@ -169,33 +176,25 @@ class KeyboardManager {
 
   /// Handle a single key combination
   Future<bool> _handleSingleKey(KeyCombination keyCombo) async {
-    // Find matching binding considering context
-    KeyBinding? matchingBinding;
-
-    // First try to find context-specific binding
-    for (final binding in _bindings.values) {
-      if (binding.keyCombination == keyCombo && 
-          binding.matchesContext(_currentContext)) {
-        matchingBinding = binding;
-        break;
-      }
-    }
-
+    final matchingBinding = getActiveBinding(keyCombo.toKey());
     if (matchingBinding == null) return false;
 
-    // Execute the command
+    return await _executeBinding(matchingBinding);
+  }
+
+  /// Execute a key binding's command
+  Future<bool> _executeBinding(KeyBinding binding) async {
     try {
       final executor = ServiceLocator.get<CommandExecutor>();
       final context = CommandContext(
-        commandId: matchingBinding.commandId,
-        parameters: matchingBinding.parameters,
+        commandId: binding.commandId,
+        parameters: binding.parameters,
         timestamp: DateTime.now(),
       );
       final result = await executor.execute(context);
       return result.success;
     } catch (e) {
-      // Command execution failed, but we still consumed the event
-      return true;
+      return true; // Still consumed the event
     }
   }
 
@@ -210,31 +209,16 @@ class KeyboardManager {
     _sequenceBuffer.add(keyCombo);
 
     // Check for timeout
-    if (_sequenceStartTime != null && sequence.timeoutMs != null) {
-      final elapsed = DateTime.now().difference(_sequenceStartTime!).inMilliseconds;
-      if (elapsed > sequence.timeoutMs!) {
-        _clearSequence();
-        return false;
-      }
+    if (_isSequenceTimedOut(sequence)) {
+      _clearSequence();
+      return false;
     }
 
     // Check if sequence is complete
     if (sequence.sequence.matches(_sequenceBuffer)) {
-      // Execute the command
-      try {
-        final executor = ServiceLocator.get<CommandExecutor>();
-        final context = CommandContext(
-          commandId: sequence.commandId,
-          parameters: sequence.parameters,
-          timestamp: DateTime.now(),
-        );
-        await executor.execute(context);
-        _clearSequence();
-        return true;
-      } catch (e) {
-        _clearSequence();
-        return true; // Still consumed the event
-      }
+      final success = await _executeSequence(sequence);
+      _clearSequence();
+      return success;
     }
 
     // Check if current buffer is still a valid prefix
@@ -244,6 +228,31 @@ class KeyboardManager {
     }
 
     return true; // Valid prefix, consume the event
+  }
+
+  /// Check if the current sequence has timed out
+  bool _isSequenceTimedOut(KeySequenceBinding sequence) {
+    if (_sequenceStartTime == null || sequence.timeoutMs == null) {
+      return false;
+    }
+    final elapsed = DateTime.now().difference(_sequenceStartTime!).inMilliseconds;
+    return elapsed > sequence.timeoutMs!;
+  }
+
+  /// Execute a sequence binding's command
+  Future<bool> _executeSequence(KeySequenceBinding sequence) async {
+    try {
+      final executor = ServiceLocator.get<CommandExecutor>();
+      final context = CommandContext(
+        commandId: sequence.commandId,
+        parameters: sequence.parameters,
+        timestamp: DateTime.now(),
+      );
+      final result = await executor.execute(context);
+      return result.success;
+    } catch (e) {
+      return true; // Still consumed the event
+    }
   }
 
   /// Find a sequence that starts with the given key combination

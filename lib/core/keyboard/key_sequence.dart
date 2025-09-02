@@ -14,9 +14,10 @@ class KeySequence {
       throw ArgumentError('Key sequence cannot be longer than 10 keys');
     }
 
-    // Validate each combination
+    // Validate each combination - check for extremely unlikely invalid keys
     for (final combination in combinations) {
-      if (combination.key == LogicalKeyboardKey.none) {
+      // Basic validation - ensure key is not one of the special invalid markers
+      if (combination.key.keyId == 0x00000000) {
         throw InvalidKeyBindingException('Invalid key in sequence');
       }
     }

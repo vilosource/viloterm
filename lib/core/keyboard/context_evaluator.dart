@@ -140,13 +140,9 @@ class _ExpressionParser {
   String _parseVariable() {
     final start = _position;
     
-    while (_position < _expression.length) {
-      final char = _expression[_position];
-      if (char.contains(RegExp(r'[a-zA-Z0-9_]'))) {
-        _position++;
-      } else {
-        break;
-      }
+    while (_position < _expression.length && 
+           _isVariableChar(_expression[_position])) {
+      _position++;
     }
     
     if (start == _position) {
@@ -154,6 +150,10 @@ class _ExpressionParser {
     }
     
     return _expression.substring(start, _position);
+  }
+
+  bool _isVariableChar(String char) {
+    return char.contains(RegExp(r'[a-zA-Z0-9_]'));
   }
 
   String _parseValue() {
@@ -205,16 +205,12 @@ class _ExpressionParser {
       _position++;
     }
     
-    while (_position < _expression.length) {
-      final char = _expression[_position];
-      if (char.contains(RegExp(r'[0-9.]'))) {
-        _position++;
-      } else {
-        break;
-      }
+    while (_position < _expression.length && 
+           _isNumericChar(_expression[_position])) {
+      _position++;
     }
     
-    if (start == _position || (start + 1 == _position && _expression[start] == '-')) {
+    if (_isInvalidNumericParse(start)) {
       throw ContextEvaluationException('Expected numeric value');
     }
     
@@ -226,6 +222,15 @@ class _ExpressionParser {
     }
     
     return result;
+  }
+
+  bool _isNumericChar(String char) {
+    return char.contains(RegExp(r'[0-9.]'));
+  }
+
+  bool _isInvalidNumericParse(int start) {
+    return start == _position || 
+           (start + 1 == _position && _expression[start] == '-');
   }
 
   void _skipWhitespace() {

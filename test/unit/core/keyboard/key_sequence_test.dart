@@ -391,7 +391,7 @@ void main() {
     test('should validate individual combinations', () {
       expect(
         () => KeySequence([
-          KeyCombination(key: LogicalKeyboardKey.none), // Invalid key
+          KeyCombination(key: LogicalKeyboardKey(0x00000000)), // Invalid key
         ]),
         throwsA(isA<InvalidKeyBindingException>()),
       );
