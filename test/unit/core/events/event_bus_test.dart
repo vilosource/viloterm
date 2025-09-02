@@ -6,25 +6,7 @@ import 'package:viloterm/core/events/configuration.dart';
 import 'package:viloterm/core/events/event_record.dart';
 import 'package:viloterm/core/events/event_filter.dart';
 
-// Test event class
-class TestEvent extends Event {
-  final String data;
-  
-  TestEvent({
-    required this.data,
-    Map<String, dynamic>? metadata,
-  }) : super(metadata: metadata ?? {});
-}
-
-// Another test event for type safety testing
-class AnotherTestEvent extends Event {
-  final int value;
-  
-  AnotherTestEvent({
-    required this.value,
-    Map<String, dynamic>? metadata,
-  }) : super(metadata: metadata ?? {});
-}
+// Use TestEvent and AnotherTestEvent from typed_events.dart
 
 void main() {
   group('EventBus Core Functionality', () {
@@ -112,8 +94,8 @@ void main() {
       await Future.microtask(() {});
       
       expect(events, hasLength(2));
-      expect(normalEvent.priority, equals(EventPriority.normal));
-      expect(highEvent.priority, equals(EventPriority.high));
+      expect(events[0].priority, equals(EventPriority.normal));
+      expect(events[1].priority, equals(EventPriority.high));
     });
     
     test('should filter events based on criteria', () async {
