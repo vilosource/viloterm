@@ -658,3 +658,63 @@ class ContentError {
     this.error,
   });
 }
+
+// Additional mock services for welcome provider testing
+
+/// Mock service locator for testing
+class MockServiceLocator {
+  final Map<Type, dynamic> _services = {};
+  bool shouldThrow = false;
+
+  void registerSingleton<T>(T service) {
+    _services[T] = service;
+  }
+
+  T get<T>() {
+    if (shouldThrow) {
+      throw Exception('Mock service locator failure');
+    }
+
+    if (_services.containsKey(T)) {
+      return _services[T] as T;
+    }
+
+    throw Exception('Service not registered: $T');
+  }
+
+  void reset() {
+    _services.clear();
+  }
+}
+
+/// Mock plugin manager for testing
+class MockPluginManager {
+  final List<dynamic> _plugins = [];
+  bool isInitialized = false;
+  bool isDisposed = false;
+
+  Future<void> initialize() async {
+    isInitialized = true;
+  }
+
+  Future<void> dispose() async {
+    isDisposed = true;
+    _plugins.clear();
+  }
+
+  Future<void> registerPlugin(dynamic plugin) async {
+    _plugins.add(plugin);
+  }
+
+  List<T> getPlugins<T>() {
+    return _plugins.whereType<T>().toList();
+  }
+
+  dynamic getProviderForContentType(String contentType) {
+    return null; // Mock implementation
+  }
+
+  dynamic getProviderForFile(String filePath) {
+    return null; // Mock implementation
+  }
+}
