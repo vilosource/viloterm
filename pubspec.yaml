@@ -1,0 +1,61 @@
+name: viloterm
+description: A VSCode-like application built with Flutter
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  
+  # State Management
+  riverpod: ^2.4.0
+  flutter_riverpod: ^2.4.0
+  
+  # Layout & UI
+  multi_split_view: ^2.4.0
+  window_manager: ^0.3.8
+  
+  # Terminal & SSH
+  xterm: ^3.5.0
+  dartssh2: ^2.9.0
+  
+  # Web View
+  webview_flutter: ^4.4.0
+  webview_flutter_android: ^3.12.0
+  webview_flutter_wkwebview: ^3.9.0
+  
+  # File Operations
+  file_picker: ^8.0.0
+  path_provider: ^2.1.3
+  path: ^1.8.3
+  
+  # Icons & Fonts
+  material_design_icons_flutter: ^7.0.0
+  google_fonts: ^6.2.0
+  
+  # Utilities
+  uuid: ^4.4.0
+  shared_preferences: ^2.2.3
+  collection: ^1.18.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  
+  # assets:
+  #   - assets/images/
+  #   - assets/icons/
+  
+  # fonts:
+  #   - family: JetBrainsMono
+  #     fonts:
+  #       - asset: fonts/JetBrainsMono-Regular.ttf
+  #       - asset: fonts/JetBrainsMono-Bold.ttf
+  #         weight: 700
