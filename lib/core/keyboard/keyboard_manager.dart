@@ -8,7 +8,56 @@ import '../services/service_locator.dart';
 import '../commands/command_executor.dart';
 import '../commands/command_context.dart';
 
-/// Manages keyboard shortcuts and key bindings
+/// Manages keyboard shortcuts and key bindings for the application
+///
+/// The KeyboardManager provides a comprehensive keyboard shortcut system with
+/// VSCode-like functionality including:
+///
+/// - Context-aware key bindings that respond to application state
+/// - Multi-key sequences (chords) like "Ctrl+K, Ctrl+C"  
+/// - Priority-based conflict resolution
+/// - User customization via JSON configuration
+/// - Integration with the Command System
+///
+/// ## Basic Usage
+///
+/// ```dart
+/// final manager = KeyboardManager();
+/// 
+/// // Register a simple shortcut
+/// manager.registerKeyBinding(KeyBinding(
+///   id: 'copy',
+///   commandId: 'edit.copy', 
+///   keyCombination: KeyCombination(key: LogicalKeyboardKey.keyC, ctrl: true),
+/// ));
+///
+/// // Handle key events
+/// final handled = await manager.handleKeyEvent(rawKeyEvent);
+/// ```
+///
+/// ## Context-Aware Bindings
+///
+/// ```dart
+/// manager.registerKeyBinding(KeyBinding(
+///   id: 'terminal.paste',
+///   commandId: 'terminal.paste',
+///   keyCombination: KeyCombination(key: LogicalKeyboardKey.keyV, ctrl: true),
+///   when: 'terminalFocused && !readOnly',
+/// ));
+/// ```
+///
+/// ## Multi-Key Sequences
+///
+/// ```dart  
+/// manager.registerKeySequence(KeySequenceBinding(
+///   id: 'comment.toggle',
+///   commandId: 'editor.toggleComment',
+///   sequence: KeySequence([
+///     KeyCombination(key: LogicalKeyboardKey.keyK, ctrl: true),
+///     KeyCombination(key: LogicalKeyboardKey.keyC, ctrl: true),
+///   ]),
+/// ));
+/// ```
 class KeyboardManager {
   final Map<String, KeyBinding> _bindings = {};
   final Map<String, List<KeyBinding>> _shadowedBindings = {};
