@@ -2,36 +2,8 @@
 // This file provides mock implementations of plugins for testing the plugin system
 
 import 'package:flutter/material.dart';
-
-// Plugin interfaces (to be implemented in actual plugin system)
-abstract class Plugin {
-  String get id;
-  String get name;
-  String get version;
-  List<String> get dependencies;
-  PluginMetadata get metadata;
-  
-  Future<void> initialize();
-  Future<void> activate();
-  Future<void> deactivate();
-  Future<void> dispose();
-}
-
-class PluginMetadata {
-  final String author;
-  final String description;
-  final String homepage;
-  final List<String> keywords;
-  final Map<String, dynamic> configuration;
-  
-  PluginMetadata({
-    required this.author,
-    required this.description,
-    this.homepage = '',
-    this.keywords = const [],
-    this.configuration = const {},
-  });
-}
+import 'package:viloterm/core/plugins/plugin.dart';
+import 'package:viloterm/core/plugins/extension_registry.dart';
 
 // Mock plugin implementations for testing
 class MockPlugin implements Plugin {
@@ -49,6 +21,8 @@ class MockPlugin implements Plugin {
   bool isInitialized = false;
   bool isActivated = false;
   bool isDisposed = false;
+  DateTime? initializeTime;
+  DateTime? disposeTime;
   
   MockPlugin({
     required this.id,
@@ -64,6 +38,8 @@ class MockPlugin implements Plugin {
   @override
   Future<void> initialize() async {
     isInitialized = true;
+    initializeTime = DateTime.now();
+    await Future.delayed(Duration(milliseconds: 1)); // Ensure time difference
   }
   
   @override
@@ -83,6 +59,7 @@ class MockPlugin implements Plugin {
   Future<void> dispose() async {
     isDisposed = true;
     isActivated = false;
+    disposeTime = DateTime.now();
   }
 }
 
@@ -137,22 +114,52 @@ class MockDependentPlugin extends MockPlugin {
   MockDependentPlugin({
     required String id,
     required List<String> dependencies,
+    String? name,
   }) : super(
           id: id,
-          name: 'Dependent Plugin',
+          name: name ?? 'Dependent Plugin',
           dependencies: dependencies,
         );
+}
+
+// Test command for extension testing
+class TestCommand implements Command {
+  final String id;
+  final String title;
+  
+  TestCommand({required this.id, required this.title});
+}
+
+// Test menu item for extension testing
+class TestMenuItem implements MenuItem {
+  final String id;
+  final String label;
+  
+  TestMenuItem({required this.id, required this.label});
+}
+
+// Base interfaces for extensions
+abstract class Command {
+  String get id;
+  String get title;
+}
+
+abstract class MenuItem {
+  String get id;
+  String get label;
 }
 
 // Plugin that throws errors for testing error handling
 class MockFailingPlugin extends MockPlugin {
   final bool failOnInitialize;
   final bool failOnActivate;
+  final bool failOnDispose;
   
   MockFailingPlugin({
     required String id,
     this.failOnInitialize = false,
     this.failOnActivate = false,
+    this.failOnDispose = false,
   }) : super(id: id, name: 'Failing Plugin');
   
   @override
@@ -169,5 +176,13 @@ class MockFailingPlugin extends MockPlugin {
       throw Exception('Mock activation failure');
     }
     await super.activate();
+  }
+  
+  @override
+  Future<void> dispose() async {
+    if (failOnDispose) {
+      throw Exception('Mock disposal failure');
+    }
+    await super.dispose();
   }
 }
