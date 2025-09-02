@@ -786,6 +786,9 @@ flutter test test/unit/core/commands/ --reporter=compact
 - Check commit messages match expected patterns
 - Ensure all TDD phases were completed
 - Review `check_tdd_compliance()` function logic
+- **Common Fix**: TDD patterns mentioned in commit body (not title) aren't detected
+  - Update `check_tdd_compliance()` to check full commit messages with `git log --format="%H %s %b"`
+  - Original issue: REFACTOR phase in commit body wasn't found by `git log --oneline`
 
 #### Issue: "Test coverage issues"
 **Cause**: Task-specific tests are failing
@@ -807,6 +810,44 @@ flutter test test/unit/core/commands/ --reporter=compact
 - Verify post-commit hook is executable
 - Manually run auto-progression script
 
+#### Issue: "TDD compliance check failing for valid TDD process"
+**Cause**: Script only checks commit titles, misses TDD phases in commit bodies
+**Symptoms**: 
+- Error: "TDD process not properly followed for [TASK] - manual review required"
+- All TDD phases were actually completed correctly
+**Root Cause**: `check_tdd_compliance()` only uses `git log --oneline` (titles only)
+**Solution**:
+```bash
+# Update check_tdd_compliance() function to examine full commit messages:
+local recent_commits_full=$(git log --format="%H %s %b" -10 --grep="$task_id")
+local has_refactor=$(echo -e "$recent_commits_oneline\n$recent_commits_full" | grep -i "REFACTOR")
+```
+**Example Fix Applied**: P1T006 had REFACTOR in commit body, script missed it, auto-progression failed
+
+#### Issue: "Event classes don't conform to Event base class"
+**Cause**: Custom event classes in implementations don't extend the system's Event base class
+**Symptoms**:
+- Compilation errors: "doesn't conform to the bound 'Event' of the type variable 'T'"
+- Tests fail with event bus subscription errors
+**Root Cause**: Event classes defined in implementation don't inherit from system Event class
+**Solution**:
+```dart
+// Wrong: Custom event class
+class CommandRegisteredEvent {
+  final String commandId;
+  CommandRegisteredEvent(this.commandId);
+}
+
+// Right: Extend SystemEvent 
+class CommandRegisteredEvent extends SystemEvent {
+  CommandRegisteredEvent(String commandId) : super(
+    type: 'command.registered',
+    data: {'commandId': commandId},
+  );
+}
+```
+**Update Tests**: Access data through `event.data['field']` instead of `event.field`
+
 ### Debug Commands
 
 ```bash
@@ -821,11 +862,20 @@ chmod +x scripts/*.sh
 # Test TDD compliance check
 git log --oneline -10 --grep="P1T001"
 
+# Debug TDD compliance patterns (enhanced)
+task_id="P1T006"
+recent_commits_oneline=$(git log --oneline -10 --grep="$task_id")
+recent_commits_full=$(git log --format="%H %s %b" -10 --grep="$task_id")
+echo "$recent_commits_full" | grep -i "REFACTOR"
+
 # Test task status parsing
 grep "| P1T001 |" phases/phase_1_core_architecture/progress.md
 
 # Run tests manually
 flutter test test/unit/core/services/ --reporter=compact
+
+# Debug auto-progression manually
+./scripts/auto_next_task.sh
 ```
 
 ## Adapting for Other Languages/Frameworks

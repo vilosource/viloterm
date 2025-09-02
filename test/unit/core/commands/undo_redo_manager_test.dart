@@ -137,6 +137,9 @@ void main() {
       registry.registerCommand(command1);
       registry.registerCommand(command2);
       registry.registerCommand(command3);
+      
+      // Connect the undo manager to the registry
+      undoManager.setCommandRegistry(registry);
     });
     
     tearDown(() {

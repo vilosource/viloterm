@@ -232,6 +232,26 @@ Test your setup:
 
 ## Need Help?
 
+### Quick Troubleshooting
+
+**Auto-progression not working?**
+```bash
+# 1. Check if TDD phases are in commit messages (not just titles)
+git log --format="%H %s %b" -3 --grep="TASK001" | grep -i "RED\|GREEN\|REFACTOR"
+
+# 2. Run auto-progression manually to see detailed error
+./scripts/auto_next_task.sh
+
+# 3. Ensure scripts are executable
+chmod +x scripts/*.sh
+```
+
+**Event system compilation errors?**
+- Make sure custom event classes extend `SystemEvent` 
+- Update tests to use `event.data['field']` instead of `event.field`
+
+### More Help
+
 1. **Check the detailed guide**: [DEVELOPMENT_WORKFLOW.md](DEVELOPMENT_WORKFLOW.md)
 2. **Debug with**: `./scripts/auto_next_task.sh` 
 3. **Check git logs**: `git log --oneline -10 --grep="TASK001"`
