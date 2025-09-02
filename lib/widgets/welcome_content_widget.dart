@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import '../core/models/tab_model.dart';
@@ -27,38 +28,22 @@ class WelcomeContentWidget extends StatefulWidget {
 }
 
 class _WelcomeContentWidgetState extends State<WelcomeContentWidget> {
-  List<RecentFileItem> _recentFiles = [];
-  bool _loadingRecent = false;
+  late Future<List<RecentFileItem>> _recentFilesFuture;
+  
+  static const _actionCardHeight = 72.0;
+  static const _cardSpacing = 12.0;
+  static const _sectionSpacing = 48.0;
 
   @override
   void initState() {
     super.initState();
-    _loadRecentFiles();
+    _recentFilesFuture = widget.getRecentFiles();
   }
 
-  Future<void> _loadRecentFiles() async {
-    if (!mounted) return;
-    
+  void _refreshRecentFiles() {
     setState(() {
-      _loadingRecent = true;
+      _recentFilesFuture = widget.getRecentFiles();
     });
-
-    try {
-      final recentFiles = await widget.getRecentFiles();
-      if (mounted) {
-        setState(() {
-          _recentFiles = recentFiles;
-          _loadingRecent = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _recentFiles = [];
-          _loadingRecent = false;
-        });
-      }
-    }
   }
 
   @override
@@ -121,58 +106,34 @@ class _WelcomeContentWidgetState extends State<WelcomeContentWidget> {
                   icon: Icons.terminal,
                   title: 'Open Terminal',
                   subtitle: 'Start a new terminal session',
-                  onTap: () async {
-                    try {
-                      await widget.onNewTerminal();
-                    } catch (e) {
-                      // Handle error gracefully
-                    }
-                  },
+                  onTap: () => _handleAction(widget.onNewTerminal),
                   theme: theme,
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: _cardSpacing),
                 
                 _buildActionCard(
                   icon: MdiIcons.serverNetwork,
                   title: 'SSH Connection',
                   subtitle: 'Connect to a remote server',
-                  onTap: () async {
-                    try {
-                      await widget.onSshConnection('user@example.com');
-                    } catch (e) {
-                      // Handle error gracefully
-                    }
-                  },
+                  onTap: () => _handleSshAction(),
                   theme: theme,
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: _cardSpacing),
                 
                 _buildActionCard(
                   icon: Icons.html,
                   title: 'Open HTML File',
                   subtitle: 'View HTML documents',
-                  onTap: () async {
-                    try {
-                      await widget.onOpenHtml('/path/to/file.html');
-                    } catch (e) {
-                      // Handle error gracefully
-                    }
-                  },
+                  onTap: () => _handleHtmlAction(),
                   theme: theme,
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: _cardSpacing),
                 
                 _buildActionCard(
                   icon: Icons.folder_open,
                   title: 'Open Folder',
                   subtitle: 'Browse project files',
-                  onTap: () async {
-                    try {
-                      await widget.onOpenFolder('/path/to/folder');
-                    } catch (e) {
-                      // Handle error gracefully
-                    }
-                  },
+                  onTap: () => _handleFolderAction(),
                   theme: theme,
                 ),
                 
@@ -189,29 +150,34 @@ class _WelcomeContentWidgetState extends State<WelcomeContentWidget> {
                 ),
                 const SizedBox(height: 16),
                 
-                if (_loadingRecent)
-                  const CircularProgressIndicator()
-                else if (_recentFiles.isNotEmpty)
-                  ..._recentFiles.map((item) => _buildRecentItem(
-                    icon: _getIconForType(item.type),
-                    path: item.path,
-                    onTap: () async {
-                      try {
-                        await widget.onOpenRecent(item);
-                      } catch (e) {
-                        // Handle error gracefully
-                      }
-                    },
-                    theme: theme,
-                  ))
-                else
-                  Text(
-                    'No recent files',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: theme.colorScheme.onSurface.withOpacity(0.5),
-                    ),
-                  ),
+                FutureBuilder<List<RecentFileItem>>(
+                  future: _recentFilesFuture,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const CircularProgressIndicator();
+                    }
+                    
+                    final recentFiles = snapshot.data ?? [];
+                    if (recentFiles.isEmpty) {
+                      return Text(
+                        'No recent files',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurface.withOpacity(0.5),
+                        ),
+                      );
+                    }
+                    
+                    return Column(
+                      children: recentFiles.map((item) => _buildRecentItem(
+                        icon: _getIconForType(item.type),
+                        path: item.path,
+                        onTap: () => _handleRecentItemTap(item),
+                        theme: theme,
+                      )).toList(),
+                    );
+                  },
+                ),
               ],
             ),
           ),
@@ -313,6 +279,52 @@ class _WelcomeContentWidgetState extends State<WelcomeContentWidget> {
         ),
       ),
     );
+  }
+
+  // Action handlers
+  
+  Future<void> _handleAction(Future<TabModel> Function() action) async {
+    try {
+      await action();
+    } catch (e) {
+      // Error handling could show snackbar or log
+      debugPrint('Action failed: $e');
+    }
+  }
+  
+  Future<void> _handleSshAction() async {
+    try {
+      // TODO: Show dialog to get SSH connection details
+      await widget.onSshConnection('user@example.com');
+    } catch (e) {
+      debugPrint('SSH action failed: $e');
+    }
+  }
+  
+  Future<void> _handleHtmlAction() async {
+    try {
+      // TODO: Show file picker dialog
+      await widget.onOpenHtml('/path/to/file.html');
+    } catch (e) {
+      debugPrint('HTML action failed: $e');
+    }
+  }
+  
+  Future<void> _handleFolderAction() async {
+    try {
+      // TODO: Show folder picker dialog
+      await widget.onOpenFolder('/path/to/folder');
+    } catch (e) {
+      debugPrint('Folder action failed: $e');
+    }
+  }
+  
+  Future<void> _handleRecentItemTap(RecentFileItem item) async {
+    try {
+      await widget.onOpenRecent(item);
+    } catch (e) {
+      debugPrint('Recent file open failed: $e');
+    }
   }
 
   IconData _getIconForType(String type) {

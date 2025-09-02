@@ -104,6 +104,10 @@ void main() {
         ),
       );
 
+      // Pump to load the FutureBuilder
+      await tester.pump();
+      
+      // Wait for async operation
       await tester.pumpAndSettle();
 
       expect(find.text('Recent'), findsOneWidget);
@@ -187,6 +191,8 @@ void main() {
         ),
       );
 
+      // Wait for FutureBuilder to complete
+      await tester.pump();
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('/test/file.html'));

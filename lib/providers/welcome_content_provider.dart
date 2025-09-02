@@ -57,6 +57,10 @@ class WelcomeContentProvider extends ContentProvider {
   bool get isInitialized => _isInitialized;
   bool get isDisposed => _isDisposed;
 
+  // Cache for recent files to avoid repeated async calls
+  List<RecentFileItem>? _cachedRecentFiles;
+  DateTime? _cacheTimestamp;
+
   @override
   Future<void> initialize() async {
     if (_isInitialized) return;
@@ -79,6 +83,8 @@ class WelcomeContentProvider extends ContentProvider {
   Future<void> dispose() async {
     _isDisposed = true;
     _isInitialized = false;
+    _cachedRecentFiles = null;
+    _cacheTimestamp = null;
   }
 
   @override
@@ -142,8 +148,9 @@ class WelcomeContentProvider extends ContentProvider {
 
   /// Create a new terminal tab
   Future<TabModel> createNewTerminal() async {
+    final id = _generateTabId('terminal');
     return TabModel(
-      id: 'terminal-${DateTime.now().millisecondsSinceEpoch}',
+      id: id,
       title: 'Terminal',
       contentType: 'terminal',
       metadata: {
@@ -154,8 +161,9 @@ class WelcomeContentProvider extends ContentProvider {
 
   /// Open SSH connection
   Future<TabModel> openSshConnection(String host) async {
+    final id = _generateTabId('ssh');
     return TabModel(
-      id: 'ssh-${DateTime.now().millisecondsSinceEpoch}',
+      id: id,
       title: 'SSH: $host',
       contentType: 'terminal',
       metadata: {
@@ -167,9 +175,10 @@ class WelcomeContentProvider extends ContentProvider {
 
   /// Open HTML file
   Future<TabModel> openHtmlFile(String filePath) async {
-    final fileName = filePath.split('/').last;
+    final fileName = _extractFileName(filePath);
+    final id = _generateTabId('html');
     return TabModel(
-      id: 'html-${DateTime.now().millisecondsSinceEpoch}',
+      id: id,
       title: fileName,
       contentType: 'html',
       metadata: {
@@ -180,9 +189,10 @@ class WelcomeContentProvider extends ContentProvider {
 
   /// Open folder
   Future<TabModel> openFolder(String folderPath) async {
-    final folderName = folderPath.split('/').last;
+    final folderName = _extractFileName(folderPath);
+    final id = _generateTabId('folder');
     return TabModel(
-      id: 'folder-${DateTime.now().millisecondsSinceEpoch}',
+      id: id,
       title: folderName,
       contentType: 'folder',
       metadata: {
@@ -191,9 +201,30 @@ class WelcomeContentProvider extends ContentProvider {
     );
   }
 
-  /// Get recent files
+  /// Get recent files with caching
   Future<List<RecentFileItem>> getRecentFiles() async {
-    // Mock recent files for testing
+    // Return cached files if still fresh (5 minutes)
+    if (_cachedRecentFiles != null && _cacheTimestamp != null) {
+      final cacheAge = DateTime.now().difference(_cacheTimestamp!);
+      if (cacheAge.inMinutes < 5) {
+        return _cachedRecentFiles!;
+      }
+    }
+
+    // Fetch fresh recent files (mock for now, will integrate with workspace service)
+    final recentFiles = await _fetchRecentFiles();
+    
+    // Update cache
+    _cachedRecentFiles = recentFiles;
+    _cacheTimestamp = DateTime.now();
+    
+    return recentFiles;
+  }
+
+  /// Internal method to fetch recent files
+  Future<List<RecentFileItem>> _fetchRecentFiles() async {
+    // TODO: Integrate with workspace service when available
+    // For now, return mock data
     return [
       RecentFileItem(
         path: '/home/user/Documents/index.html',
@@ -206,6 +237,26 @@ class WelcomeContentProvider extends ContentProvider {
         lastOpened: DateTime.now().subtract(const Duration(days: 1)),
       ),
     ];
+  }
+
+  // Helper methods
+  
+  /// Generate unique tab ID
+  String _generateTabId(String prefix) {
+    return '$prefix-${DateTime.now().millisecondsSinceEpoch}';
+  }
+  
+  /// Extract file name from path
+  String _extractFileName(String path) {
+    if (path.isEmpty) return 'Untitled';
+    final parts = path.split('/');
+    return parts.last.isEmpty ? parts[parts.length - 2] : parts.last;
+  }
+  
+  /// Clear cached recent files
+  void clearRecentFilesCache() {
+    _cachedRecentFiles = null;
+    _cacheTimestamp = null;
   }
 
   /// Open recent file
@@ -223,9 +274,10 @@ class WelcomeContentProvider extends ContentProvider {
       case 'terminal':
         return createNewTerminal();
       default:
+        final id = _generateTabId('file');
         return TabModel(
-          id: 'file-${DateTime.now().millisecondsSinceEpoch}',
-          title: item.path.split('/').last,
+          id: id,
+          title: _extractFileName(item.path),
           contentType: item.type,
           metadata: {
             'filePath': item.path,
