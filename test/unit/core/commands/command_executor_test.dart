@@ -274,11 +274,11 @@ void main() {
       final events = <String>[];
       
       eventBus.subscribe<CommandExecutionStartedEvent>((event) {
-        events.add('started:${event.commandId}');
+        events.add('started:${event.data['commandId']}');
       });
       
       eventBus.subscribe<CommandExecutionCompletedEvent>((event) {
-        events.add('completed:${event.commandId}:${event.success}');
+        events.add('completed:${event.data['commandId']}:${event.data['success']}');
       });
       
       final context = CommandContext(
@@ -365,24 +365,3 @@ void main() {
   });
 }
 
-// Event classes for command execution
-class CommandExecutionStartedEvent {
-  final String commandId;
-  final DateTime timestamp;
-  
-  CommandExecutionStartedEvent(this.commandId, this.timestamp);
-}
-
-class CommandExecutionCompletedEvent {
-  final String commandId;
-  final bool success;
-  final String? error;
-  final Duration executionTime;
-  
-  CommandExecutionCompletedEvent({
-    required this.commandId,
-    required this.success,
-    this.error,
-    required this.executionTime,
-  });
-}

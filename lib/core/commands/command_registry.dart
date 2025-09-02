@@ -1,5 +1,6 @@
 import 'command.dart';
 import '../events/event_bus.dart';
+import '../events/event.dart';
 
 class CommandRegistry {
   final EventBus _eventBus;
@@ -42,12 +43,16 @@ class CommandRegistry {
   }
 }
 
-class CommandRegisteredEvent {
-  final String commandId;
-  CommandRegisteredEvent(this.commandId);
+class CommandRegisteredEvent extends SystemEvent {
+  CommandRegisteredEvent(String commandId) : super(
+    type: 'command.registered',
+    data: {'commandId': commandId},
+  );
 }
 
-class CommandUnregisteredEvent {
-  final String commandId;
-  CommandUnregisteredEvent(this.commandId);
+class CommandUnregisteredEvent extends SystemEvent {
+  CommandUnregisteredEvent(String commandId) : super(
+    type: 'command.unregistered', 
+    data: {'commandId': commandId},
+  );
 }

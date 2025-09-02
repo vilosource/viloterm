@@ -3,6 +3,7 @@ import 'command_context.dart';
 import 'command_result.dart';
 import 'undo_redo_manager.dart';
 import '../events/event_bus.dart';
+import '../events/event.dart';
 
 class CommandExecutor {
   final CommandRegistry _registry;
@@ -87,23 +88,26 @@ class CommandExecutor {
   }
 }
 
-class CommandExecutionStartedEvent {
-  final String commandId;
-  final DateTime timestamp;
-
-  CommandExecutionStartedEvent(this.commandId, this.timestamp);
+class CommandExecutionStartedEvent extends SystemEvent {
+  CommandExecutionStartedEvent(String commandId, DateTime timestamp) : super(
+    type: 'command.execution.started',
+    data: {'commandId': commandId, 'startedAt': timestamp.toIso8601String()},
+  );
 }
 
-class CommandExecutionCompletedEvent {
-  final String commandId;
-  final bool success;
-  final String? error;
-  final Duration executionTime;
-
+class CommandExecutionCompletedEvent extends SystemEvent {
   CommandExecutionCompletedEvent({
-    required this.commandId,
-    required this.success,
-    this.error,
-    required this.executionTime,
-  });
+    required String commandId,
+    required bool success,
+    String? error,
+    required Duration executionTime,
+  }) : super(
+    type: 'command.execution.completed',
+    data: {
+      'commandId': commandId,
+      'success': success,
+      'error': error,
+      'executionTimeMs': executionTime.inMilliseconds,
+    },
+  );
 }

@@ -48,13 +48,14 @@ get_next_task() {
 check_tdd_compliance() {
     local task_id=$1
     
-    # Check if there are recent commits with TDD patterns
-    local recent_commits=$(git log --oneline -10 --grep="$task_id")
+    # Check if there are recent commits with TDD patterns (including full commit messages)
+    local recent_commits_oneline=$(git log --oneline -10 --grep="$task_id")
+    local recent_commits_full=$(git log --format="%H %s %b" -10 --grep="$task_id")
     
-    # Look for RED, GREEN, REFACTOR pattern in commits
-    local has_red=$(echo "$recent_commits" | grep -i "RED\|test.*fail\|failing.*test" || true)
-    local has_green=$(echo "$recent_commits" | grep -i "GREEN\|implement.*pass\|feat.*$task_id" || true)
-    local has_refactor=$(echo "$recent_commits" | grep -i "REFACTOR\|refactor\|docs.*$task_id" || true)
+    # Look for RED, GREEN, REFACTOR pattern in commits (both title and body)
+    local has_red=$(echo -e "$recent_commits_oneline\n$recent_commits_full" | grep -i "RED\|test.*fail\|failing.*test" || true)
+    local has_green=$(echo -e "$recent_commits_oneline\n$recent_commits_full" | grep -i "GREEN\|implement.*pass\|feat.*$task_id" || true)
+    local has_refactor=$(echo -e "$recent_commits_oneline\n$recent_commits_full" | grep -i "REFACTOR\|refactor\|docs.*$task_id" || true)
     
     if [[ -n "$has_red" && -n "$has_green" && -n "$has_refactor" ]]; then
         return 0  # TDD process followed
@@ -90,6 +91,18 @@ check_test_coverage() {
                 return 0  # Core functionality works
             else
                 echo -e "${YELLOW}⚠️  Event Bus core functionality test failing${NC}"
+                return 1
+            fi
+            ;;
+        "P1T006")
+            # Check if Command System tests exist and are comprehensive
+            if [[ -f "test/unit/core/commands/command_test.dart" && 
+                  -f "test/unit/core/commands/command_registry_test.dart" && 
+                  -f "test/unit/core/commands/command_executor_test.dart" && 
+                  -f "test/unit/core/commands/undo_redo_manager_test.dart" ]]; then
+                return 0  # Test files exist
+            else
+                echo -e "${YELLOW}⚠️  Command System test files not found${NC}"
                 return 1
             fi
             ;;

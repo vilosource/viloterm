@@ -200,7 +200,7 @@ void main() {
       final events = <String>[];
       
       eventBus.subscribe<CommandRegisteredEvent>((event) {
-        events.add(event.commandId);
+        events.add(event.data['commandId'] as String);
       });
       
       registry.registerCommand(command1);
@@ -216,7 +216,7 @@ void main() {
       registry.registerCommand(command1);
       
       eventBus.subscribe<CommandUnregisteredEvent>((event) {
-        events.add(event.commandId);
+        events.add(event.data['commandId'] as String);
       });
       
       registry.unregisterCommand('command1');
@@ -251,13 +251,3 @@ void main() {
   });
 }
 
-// Event classes that should be defined in the implementation
-class CommandRegisteredEvent {
-  final String commandId;
-  CommandRegisteredEvent(this.commandId);
-}
-
-class CommandUnregisteredEvent {
-  final String commandId;
-  CommandUnregisteredEvent(this.commandId);
-}
