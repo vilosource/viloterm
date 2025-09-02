@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:viloterm/core/content/content_provider.dart';
 import 'package:viloterm/core/content/content_controller.dart';
 import 'package:viloterm/core/content/stateful_content_provider.dart';
 import 'package:viloterm/core/content/content_capabilities.dart';
 import 'package:viloterm/core/content/models/content_state.dart';
 import 'package:viloterm/core/content/models/search_models.dart';
-import 'package:viloterm/core/services/interfaces/tab_manager.dart';
+import 'package:viloterm/core/models/tab_model.dart';
 import 'package:viloterm/core/plugins/plugin.dart';
 
 // Mock BuildContext for testing
@@ -20,12 +21,12 @@ class MockBuildContext extends BuildContext {
   }
 
   @override
-  InheritedElement? dependOnInheritedWidgetOfExactType<T extends InheritedWidget>({Object? aspect}) {
+  T? dependOnInheritedWidgetOfExactType<T extends InheritedWidget>({Object? aspect}) {
     return null;
   }
 
   @override
-  DiagnosticsNode describeElement(String name, {DiagnosticsTreeStyle style = DiagnosticsTreeStyle.errorProperty}) {
+  DiagnosticsNode describeElement(String name, {DiagnosticsTreeStyle? style}) {
     throw UnimplementedError();
   }
 
@@ -40,7 +41,7 @@ class MockBuildContext extends BuildContext {
   }
 
   @override
-  DiagnosticsNode describeWidget(String name, {DiagnosticsTreeStyle style = DiagnosticsTreeStyle.errorProperty}) {
+  DiagnosticsNode describeWidget(String name, {DiagnosticsTreeStyle? style}) {
     throw UnimplementedError();
   }
 
@@ -300,6 +301,7 @@ class MockContentController extends ContentController<String> {
   bool isInitialized = false;
   bool isActive = false;
   bool isDisposed = false;
+  bool failOnInitialize = false;
   int saveCount = 0;
   int reloadCount = 0;
   final List<String> actionHistory = [];
@@ -329,6 +331,10 @@ class MockContentController extends ContentController<String> {
 
   @override
   Future<void> initialize() async {
+    if (failOnInitialize) {
+      setError('Initialization failed');
+      throw Exception('Mock initialization failure');
+    }
     await Future.delayed(const Duration(milliseconds: 10));
     isInitialized = true;
     setStatus(ContentStatus.ready);
@@ -348,8 +354,7 @@ class MockContentController extends ContentController<String> {
   Future<void> dispose() async {
     isDisposed = true;
     isActive = false;
-    await stateChanges.close();
-    await contentChanges.close();
+    // Streams are handled by the base class
   }
 
   @override
@@ -505,13 +510,11 @@ class MockStatefulContentProvider extends StatefulContentProvider<String, MockCo
   @override
   MockContentController createController(TabModel tab) {
     final controller = MockContentController(tab);
-    if (failOnInitialize) {
-      controller.setError('Initialization failed');
-    }
+    controller.failOnInitialize = failOnInitialize;
     return controller;
   }
 
-  MockContentController? getOrCreateController(TabModel tab) {
+  MockContentController getOrCreateController(TabModel tab) {
     return controllers.putIfAbsent(tab.id, () => createController(tab));
   }
 

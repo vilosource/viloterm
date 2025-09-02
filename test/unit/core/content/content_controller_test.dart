@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:viloterm/core/content/content_controller.dart';
 import 'package:viloterm/core/content/models/content_state.dart';
-import 'package:viloterm/core/services/interfaces/tab_manager.dart';
+import 'package:viloterm/core/models/tab_model.dart';
 import '../../../helpers/mocks/mock_content_providers.dart';
 
 void main() {
