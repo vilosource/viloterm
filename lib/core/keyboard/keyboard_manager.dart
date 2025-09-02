@@ -207,10 +207,56 @@ class KeyboardManager {
   /// Check if a sequence is currently active
   bool get isSequenceActive => _activeSequenceId != null;
 
+  /// Register a shortcut (convenience method)
+  void registerShortcut(String keys, String description, Function() handler) {
+    final combination = KeyCombination.parse(keys);
+    if (combination == null) {
+      throw ArgumentError('Invalid key combination: $keys');
+    }
+    final binding = KeyBinding(
+      id: 'shortcut-${DateTime.now().millisecondsSinceEpoch}',
+      commandId: 'custom.shortcut',
+      keyCombination: combination,
+      description: description,
+    );
+    registerKeyBinding(binding);
+  }
+
+  /// Unregister a shortcut by key combination
+  void unregisterShortcut(String keys) {
+    final combination = KeyCombination.parse(keys);
+    if (combination == null) return;
+    final keyString = combination.toKey();
+    _bindings.removeWhere((key, _) => key.startsWith(keyString));
+  }
+
+  /// Get shortcuts as a map of key combinations to descriptions
+  Map<String, String> getShortcuts() {
+    final shortcuts = <String, String>{};
+    for (final binding in _bindings.values) {
+      shortcuts[binding.keyCombination.toKey()] = binding.description ?? binding.commandId;
+    }
+    return shortcuts;
+  }
+
+  /// Clear all bindings
+  void clearAll() {
+    _bindings.clear();
+    _shadowedBindings.clear();
+    _sequences.clear();
+    _clearSequence();
+  }
+
+  /// Dispose resources
+  void dispose() {
+    clearAll();
+    _currentContext = KeyContext({});
+  }
+
   /// Execute command (wrapper for testing)
   Future<bool> executeCommand(String commandId, {Map<String, dynamic>? parameters}) async {
     try {
-      final executor = ServiceLocator.get<CommandExecutor>();
+      final executor = ServiceLocator.instance.get<CommandExecutor>();
       final context = CommandContext(
         commandId: commandId,
         parameters: parameters ?? {},
@@ -234,7 +280,7 @@ class KeyboardManager {
   /// Execute a key binding's command
   Future<bool> _executeBinding(KeyBinding binding) async {
     try {
-      final executor = ServiceLocator.get<CommandExecutor>();
+      final executor = ServiceLocator.instance.get<CommandExecutor>();
       final context = CommandContext(
         commandId: binding.commandId,
         parameters: binding.parameters,
@@ -291,7 +337,7 @@ class KeyboardManager {
   /// Execute a sequence binding's command
   Future<bool> _executeSequence(KeySequenceBinding sequence) async {
     try {
-      final executor = ServiceLocator.get<CommandExecutor>();
+      final executor = ServiceLocator.instance.get<CommandExecutor>();
       final context = CommandContext(
         commandId: sequence.commandId,
         parameters: sequence.parameters,

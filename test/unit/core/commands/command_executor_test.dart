@@ -172,7 +172,7 @@ void main() {
       
       expect(result.success, isTrue);
       expect(result.error, isNull);
-      expect(result.data['executed'], isTrue);
+      expect(result.data?['executed'], isTrue);
       expect(command.wasExecuted, isTrue);
     });
     

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:file_picker/file_picker.dart';
 import 'dart:io';
@@ -18,19 +19,37 @@ class HtmlViewerTab extends StatefulWidget {
 }
 
 class _HtmlViewerTabState extends State<HtmlViewerTab> {
-  late WebViewController _controller;
+  WebViewController? _controller;
   String? _currentUrl;
   bool _isLoading = true;
   String? _errorMessage;
   final TextEditingController _urlController = TextEditingController();
+  bool _isWebViewSupported = true;
 
   @override
   void initState() {
     super.initState();
-    _initializeWebView();
+    _checkPlatformSupport();
+    if (_isWebViewSupported) {
+      _initializeWebView();
+    } else {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'WebView is not supported on this platform (Linux Desktop)';
+      });
+    }
+  }
+
+  void _checkPlatformSupport() {
+    // WebView is not supported on Linux desktop
+    if (defaultTargetPlatform == TargetPlatform.linux) {
+      _isWebViewSupported = false;
+    }
   }
 
   void _initializeWebView() {
+    if (!_isWebViewSupported) return;
+    
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
@@ -137,7 +156,7 @@ class _HtmlViewerTabState extends State<HtmlViewerTab> {
     </html>
     ''';
     
-    _controller.loadHtmlString(html);
+    _controller?.loadHtmlString(html);
   }
 
   void _loadLocalFile(String path) async {
@@ -145,7 +164,7 @@ class _HtmlViewerTabState extends State<HtmlViewerTab> {
       final file = File(path);
       if (await file.exists()) {
         final content = await file.readAsString();
-        _controller.loadHtmlString(content);
+        _controller?.loadHtmlString(content);
         setState(() {
           _currentUrl = 'file://$path';
           _urlController.text = _currentUrl!;
@@ -166,7 +185,7 @@ class _HtmlViewerTabState extends State<HtmlViewerTab> {
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
       url = 'https://$url';
     }
-    _controller.loadRequest(Uri.parse(url));
+    _controller?.loadRequest(Uri.parse(url));
   }
 
   Future<void> _openFile() async {
@@ -204,17 +223,17 @@ class _HtmlViewerTabState extends State<HtmlViewerTab> {
               // Navigation buttons
               IconButton(
                 icon: const Icon(Icons.arrow_back, size: 18),
-                onPressed: () => _controller.goBack(),
+                onPressed: _controller != null ? () => _controller!.goBack() : null,
                 tooltip: 'Back',
               ),
               IconButton(
                 icon: const Icon(Icons.arrow_forward, size: 18),
-                onPressed: () => _controller.goForward(),
+                onPressed: _controller != null ? () => _controller!.goForward() : null,
                 tooltip: 'Forward',
               ),
               IconButton(
                 icon: const Icon(Icons.refresh, size: 18),
-                onPressed: () => _controller.reload(),
+                onPressed: _controller != null ? () => _controller!.reload() : null,
                 tooltip: 'Refresh',
               ),
               
@@ -313,14 +332,44 @@ class _HtmlViewerTabState extends State<HtmlViewerTab> {
                           setState(() {
                             _errorMessage = null;
                           });
-                          _controller.reload();
+                          _controller?.reload();
                         },
                         child: const Text('Retry'),
                       ),
                     ],
                   ),
                 )
-              : WebViewWidget(controller: _controller),
+              : _controller != null 
+                  ? WebViewWidget(controller: _controller!)
+                  : Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.browser_not_supported,
+                            size: 64,
+                            color: Colors.grey,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'WebView Not Supported',
+                            style: TextStyle(
+                              fontSize: 18,
+                              color: Colors.grey,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'WebView is not available on Linux Desktop',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Colors.grey.shade600,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
         ),
       ],
     );

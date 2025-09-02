@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
+import '../providers/editor_provider.dart';
 
-class WelcomeTab extends StatelessWidget {
+class WelcomeTab extends ConsumerWidget {
   const WelcomeTab({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     
     return Container(
@@ -14,10 +16,11 @@ class WelcomeTab extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(maxWidth: 600),
           padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
               // Logo
               Icon(
                 Icons.terminal,
@@ -64,7 +67,7 @@ class WelcomeTab extends StatelessWidget {
                 title: 'Open Terminal',
                 subtitle: 'Start a new terminal session',
                 onTap: () {
-                  // Open terminal
+                  _openTerminal(ref);
                 },
                 theme: theme,
               ),
@@ -75,7 +78,7 @@ class WelcomeTab extends StatelessWidget {
                 title: 'SSH Connection',
                 subtitle: 'Connect to a remote server',
                 onTap: () {
-                  // Open SSH connection
+                  _openSSHConnection(ref);
                 },
                 theme: theme,
               ),
@@ -86,7 +89,7 @@ class WelcomeTab extends StatelessWidget {
                 title: 'Open HTML File',
                 subtitle: 'View HTML documents',
                 onTap: () {
-                  // Open HTML file
+                  _openHTMLFile(ref);
                 },
                 theme: theme,
               ),
@@ -97,7 +100,7 @@ class WelcomeTab extends StatelessWidget {
                 title: 'Open Folder',
                 subtitle: 'Browse project files',
                 onTap: () {
-                  // Open folder
+                  _openFolder(ref);
                 },
                 theme: theme,
               ),
@@ -126,6 +129,7 @@ class WelcomeTab extends StatelessWidget {
                 theme: theme,
               ),
             ],
+            ),
           ),
         ),
       ),
@@ -226,5 +230,70 @@ class WelcomeTab extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  void _openTerminal(WidgetRef ref) {
+    final editorState = ref.read(editorProvider);
+    if (editorState.panes.isNotEmpty) {
+      // Use the first available pane ID
+      final paneId = editorState.panes.first.id;
+      ref.read(editorProvider.notifier).addTab(
+        paneId: paneId,
+        tab: EditorTab(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          title: 'Terminal',
+          type: TabType.terminal,
+          icon: Icons.terminal,
+        ),
+      );
+    }
+  }
+
+  void _openSSHConnection(WidgetRef ref) {
+    final editorState = ref.read(editorProvider);
+    if (editorState.panes.isNotEmpty) {
+      final paneId = editorState.panes.first.id;
+      ref.read(editorProvider.notifier).addTab(
+        paneId: paneId,
+        tab: EditorTab(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          title: 'SSH Connection',
+          type: TabType.terminal, // SSH uses terminal type
+          icon: Icons.cloud,
+        ),
+      );
+    }
+  }
+
+  void _openHTMLFile(WidgetRef ref) {
+    final editorState = ref.read(editorProvider);
+    if (editorState.panes.isNotEmpty) {
+      final paneId = editorState.panes.first.id;
+      ref.read(editorProvider.notifier).addTab(
+        paneId: paneId,
+        tab: EditorTab(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          title: 'HTML Viewer',
+          type: TabType.htmlViewer,
+          icon: Icons.html,
+        ),
+      );
+    }
+  }
+
+  void _openFolder(WidgetRef ref) {
+    final editorState = ref.read(editorProvider);
+    if (editorState.panes.isNotEmpty) {
+      final paneId = editorState.panes.first.id;
+      ref.read(editorProvider.notifier).addTab(
+        paneId: paneId,
+        tab: EditorTab(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          title: 'File Explorer',
+          type: TabType.welcome, // Using welcome type as placeholder
+          icon: Icons.folder_open,
+        ),
+      );
+    }
   }
 }

@@ -387,6 +387,31 @@ class MockRawKeyEventData extends RawKeyEventData {
   
   @override
   String get keyLabel => logicalKey.keyLabel;
+  
+  @override
+  KeyboardSide? getModifierSide(ModifierKey key) {
+    // Return any side for simplicity in tests
+    return KeyboardSide.any;
+  }
+  
+  @override
+  bool isModifierPressed(ModifierKey key, {KeyboardSide side = KeyboardSide.any}) {
+    switch (key) {
+      case ModifierKey.controlModifier:
+        return isControlPressed;
+      case ModifierKey.altModifier:
+        return isAltPressed;
+      case ModifierKey.shiftModifier:
+        return isShiftPressed;
+      case ModifierKey.metaModifier:
+        return isMetaPressed;
+      default:
+        return false;
+    }
+  }
+  
+  @override
+  PhysicalKeyboardKey get physicalKey => PhysicalKeyboardKey.findKeyByKeyId(logicalKey.keyId) ?? PhysicalKeyboardKey.none;
 }
 
 // Exception class that should be defined in the implementation

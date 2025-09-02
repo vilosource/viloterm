@@ -13,7 +13,11 @@
       "Bash(git commit:*)",
       "Bash(git push:*)",
       "Bash(git pull:*)",
-      "Bash(git tag:*)"
+      "Bash(git tag:*)",
+      "Bash(/home/kuja/flutter/bin/flutter test test/unit/providers/welcome_content_provider_test.dart)",
+      "Bash(dart analyze:*)",
+      "Bash(/home/kuja/flutter/bin/flutter analyze lib/)",
+      "WebSearch"
     ],
     "deny": [],
     "ask": []

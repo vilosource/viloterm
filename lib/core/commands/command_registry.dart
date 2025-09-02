@@ -41,6 +41,10 @@ class CommandRegistry {
     final command = _commands[commandId];
     return command != null && command.canExecute;
   }
+
+  void clear() {
+    _commands.clear();
+  }
 }
 
 class CommandRegisteredEvent extends SystemEvent {

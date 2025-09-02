@@ -2,6 +2,13 @@
 
 Content providers are the core extensibility mechanism for ViloTerm, following the plugin architecture pattern established in the core architecture phase. Each provider handles a specific type of content (terminal, HTML, welcome screen, etc.) and integrates seamlessly with the tab management system.
 
+## Available Providers
+
+1. **Welcome Content Provider** - Application welcome screen with quick actions
+2. **HTML Content Provider** - HTML and web content viewer with navigation
+3. **Terminal Content Provider** - Terminal emulator with SSH support
+4. **Editor Content Provider** - Text editor functionality
+
 ## Welcome Content Provider
 
 The Welcome Content Provider displays the application's welcome screen with quick actions and recent files.
@@ -157,6 +164,183 @@ Benefits of migration:
 - ✅ Better testability
 - ✅ Extensibility for future features
 
+## HTML Content Provider
+
+The HTML Content Provider enables viewing HTML files and web content with full navigation capabilities.
+
+### Overview
+
+**Provider ID**: `html`  
+**Content Type**: `html`  
+**Location**: `lib/providers/html_content_provider.dart`  
+**Widget**: `lib/widgets/html_content_widget.dart`
+
+### Features
+
+- **Web Navigation**: Full browser-like navigation
+  - Back/forward history
+  - URL bar with protocol detection
+  - Reload with throttling
+  - Home page
+
+- **File Support**: Local HTML file viewing
+  - `.html` and `.htm` extensions
+  - File picker integration
+  - Error handling for missing files
+
+- **Search**: Full-text search within HTML content
+  - Case-sensitive/insensitive options
+  - Result highlighting
+  - Line/column reporting
+
+- **Performance**: Optimized for responsiveness
+  - WebView controller caching
+  - Reload throttling (1 second minimum)
+  - History size limits (100 entries max)
+
+### Usage
+
+```dart
+// Initialize provider
+final htmlProvider = HtmlContentProvider();
+await htmlProvider.initialize();
+
+// Open HTML file
+final tab = await htmlProvider.createTabForFile('/path/to/file.html');
+
+// Navigate to URL
+await htmlProvider.navigateToUrl(tab, 'https://example.com');
+
+// Load HTML string
+await htmlProvider.loadHtmlString(tab, '<html><body>Content</body></html>');
+
+// Navigation controls
+if (htmlProvider.canGoBack(tab)) {
+  await htmlProvider.goBack(tab);
+}
+```
+
+### WebView Configuration
+
+- **JavaScript**: Fully enabled (unrestricted mode)
+- **Navigation Delegate**: Custom page load handlers
+- **Error Handling**: Graceful error recovery with retry
+
+### Testing
+
+Complete test coverage across all layers:
+- `test/unit/providers/html_content_provider_test.dart`
+- `test/unit/widgets/html_content_widget_test.dart`
+- `test/integration/html_provider_integration_test.dart`
+
+### Migration from HtmlViewerTab
+
+The HTML Content Provider replaces the legacy `HtmlViewerTab` widget:
+
+**Before**: `HtmlViewerTab(tabId: id, filePath: path)`  
+**After**: `htmlProvider.buildContent(context, tab)`
+
+Benefits:
+- ✅ Plugin architecture integration
+- ✅ Centralized state management
+- ✅ Enhanced error handling
+- ✅ Search capabilities
+- ✅ Better performance with caching
+
+## Terminal Content Provider
+
+The Terminal Content Provider enables terminal emulation with both local and SSH session support.
+
+### Overview
+
+**Provider ID**: `terminal`  
+**Content Type**: `terminal`  
+**Location**: `lib/providers/terminal_content_provider.dart`  
+**Widget**: `lib/widgets/terminal_content_widget.dart`
+
+### Features
+
+- **Local Terminal**: Built-in terminal emulation
+  - Command simulation
+  - History navigation
+  - Welcome message
+  - Basic commands (help, clear, echo, etc.)
+
+- **SSH Support**: Remote connection capability
+  - Connection validation
+  - Status tracking
+  - Disconnect/reconnect
+  - Session persistence
+
+- **Command History**: Full history management
+  - Up/down navigation
+  - 100 command limit
+  - Duplicate prevention
+  - Per-terminal history
+
+- **Performance**: Optimized for responsiveness
+  - Terminal instance caching
+  - Buffer size limits (10,000 lines)
+  - Inactive terminal cleanup (30 min)
+  - Activity tracking
+
+### Usage
+
+```dart
+// Initialize provider
+final terminalProvider = TerminalContentProvider();
+await terminalProvider.initialize();
+
+// Create local terminal
+final tab = await terminalProvider.createNewTerminalTab();
+
+// Create SSH connection
+final sshTab = await terminalProvider.createSSHTab(
+  host: '192.168.1.100',
+  port: 22,
+  username: 'myuser',
+);
+
+// Handle commands
+await terminalProvider.handleCommand(tab, 'ls -la');
+
+// Clipboard operations
+final content = await terminalProvider.copyTerminalContent(tab);
+await terminalProvider.pasteToTerminal(tab, 'text');
+```
+
+### Built-in Commands
+
+- `help` - Show available commands
+- `clear` - Clear terminal screen
+- `echo <text>` - Echo text
+- `pwd` - Print working directory
+- `ls` - List directory contents
+- `date` - Show current date/time
+- `whoami` - Display current user
+- `exit` - Close terminal
+
+### Testing
+
+Complete test coverage:
+- `test/unit/providers/terminal_content_provider_test.dart`
+- `test/unit/widgets/terminal_content_widget_test.dart`
+- `test/integration/terminal_provider_integration_test.dart`
+
+### Migration from TerminalTab
+
+The Terminal Content Provider replaces the legacy `TerminalTab` widget:
+
+**Before**: `TerminalTab(tabId: id, title: title)`  
+**After**: `terminalProvider.buildContent(context, tab)`
+
+Benefits:
+- ✅ Plugin architecture integration
+- ✅ Terminal instance caching
+- ✅ Command history management
+- ✅ SSH connection support
+- ✅ Automatic cleanup of inactive terminals
+
 ## Creating New Content Providers
 
 To create a new content provider, follow the welcome provider pattern:
@@ -198,8 +382,8 @@ class MyContentProvider extends ContentProvider {
 | Provider | Content Type | Status | Description |
 |----------|-------------|---------|-------------|
 | WelcomeContentProvider | `welcome` | ✅ Complete | Welcome screen with quick actions |
-| TerminalContentProvider | `terminal` | 🚧 P1T010 | Terminal emulator |
-| HtmlContentProvider | `html` | 🚧 P1T009 | HTML file viewer |
+| HtmlContentProvider | `html` | ✅ Complete | HTML and web content viewer |
+| TerminalContentProvider | `terminal` | ✅ Complete | Terminal emulator with SSH support |
 | FolderContentProvider | `folder` | 📋 Planned | File browser |
 
 ## Best Practices

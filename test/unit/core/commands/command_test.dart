@@ -189,7 +189,7 @@ void main() {
       
       expect(result.success, isTrue);
       expect(result.error, isNull);
-      expect(result.data['result'], equals('executed'));
+      expect(result.data?['result'], equals('executed'));
       expect(result.executionTime.inMilliseconds, greaterThan(0));
       expect(command.wasExecuted, isTrue);
       expect(command.lastParameters, equals(parameters));
@@ -205,7 +205,7 @@ void main() {
       
       expect(result.success, isTrue);
       expect(result.error, isNull);
-      expect(result.data['result'], equals('undone'));
+      expect(result.data?['result'], equals('undone'));
       expect(command.wasUndone, isTrue);
       expect(command.wasExecuted, isFalse);
     });

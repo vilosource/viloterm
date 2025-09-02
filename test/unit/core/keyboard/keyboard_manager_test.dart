@@ -68,6 +68,31 @@ class MockRawKeyEventData extends RawKeyEventData {
   
   @override
   String get keyLabel => logicalKey.keyLabel;
+  
+  @override
+  KeyboardSide? getModifierSide(ModifierKey key) {
+    // Return any side for simplicity in tests
+    return KeyboardSide.any;
+  }
+  
+  @override
+  bool isModifierPressed(ModifierKey key, {KeyboardSide side = KeyboardSide.any}) {
+    switch (key) {
+      case ModifierKey.controlModifier:
+        return isControlPressed;
+      case ModifierKey.altModifier:
+        return isAltPressed;
+      case ModifierKey.shiftModifier:
+        return isShiftPressed;
+      case ModifierKey.metaModifier:
+        return isMetaPressed;
+      default:
+        return false;
+    }
+  }
+  
+  @override
+  PhysicalKeyboardKey get physicalKey => PhysicalKeyboardKey.findKeyByKeyId(logicalKey.keyId) ?? PhysicalKeyboardKey.none;
 }
 
 // Mock services
@@ -82,12 +107,12 @@ void main() {
     
     setUp(() {
       mockCommandExecutor = MockCommandExecutor();
-      ServiceLocator.registerSingleton<CommandExecutor>(mockCommandExecutor);
+      ServiceLocator.instance.registerSingleton<CommandExecutor>(mockCommandExecutor);
       keyboardManager = KeyboardManager();
     });
     
     tearDown(() {
-      ServiceLocator.reset();
+      ServiceLocator.instance.reset();
     });
     
     test('should register and retrieve key bindings', () {
@@ -201,12 +226,12 @@ void main() {
     
     setUp(() {
       mockCommandExecutor = MockCommandExecutor();
-      ServiceLocator.registerSingleton<CommandExecutor>(mockCommandExecutor);
+      ServiceLocator.instance.registerSingleton<CommandExecutor>(mockCommandExecutor);
       keyboardManager = KeyboardManager();
     });
     
     tearDown(() {
-      ServiceLocator.reset();
+      ServiceLocator.instance.reset();
     });
     
     test('should execute command for matching key event', () async {
@@ -321,12 +346,12 @@ void main() {
     
     setUp(() {
       mockCommandExecutor = MockCommandExecutor();
-      ServiceLocator.registerSingleton<CommandExecutor>(mockCommandExecutor);
+      ServiceLocator.instance.registerSingleton<CommandExecutor>(mockCommandExecutor);
       keyboardManager = KeyboardManager();
     });
     
     tearDown(() {
-      ServiceLocator.reset();
+      ServiceLocator.instance.reset();
     });
     
     test('should handle key sequences', () async {
@@ -460,12 +485,12 @@ void main() {
     
     setUp(() {
       mockCommandExecutor = MockCommandExecutor();
-      ServiceLocator.registerSingleton<CommandExecutor>(mockCommandExecutor);
+      ServiceLocator.instance.registerSingleton<CommandExecutor>(mockCommandExecutor);
       keyboardManager = KeyboardManager();
     });
     
     tearDown(() {
-      ServiceLocator.reset();
+      ServiceLocator.instance.reset();
     });
     
     test('should evaluate context for conditional bindings', () {
@@ -731,7 +756,7 @@ void main() {
         throw Exception('Command execution failed');
       };
       
-      ServiceLocator.registerSingleton<CommandExecutor>(failingExecutor);
+      ServiceLocator.instance.registerSingleton<CommandExecutor>(failingExecutor);
       
       keyboardManager.registerKeyBinding(KeyBinding(
         id: 'failing-command',

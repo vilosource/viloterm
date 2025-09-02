@@ -17,13 +17,15 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell> {
   late MultiSplitViewController _horizontalController;
   late MultiSplitViewController _verticalController;
-  late MultiSplitViewController _mainController;
 
   @override
   void initState() {
     super.initState();
-    
-    // Controllers for managing split views
+    _initializeControllers();
+  }
+  
+  void _initializeControllers() {
+    // Initialize with fixed areas to prevent sharing conflicts
     _horizontalController = MultiSplitViewController(
       areas: [
         Area(weight: 0.15, minimalWeight: 0.1), // Left sidebar

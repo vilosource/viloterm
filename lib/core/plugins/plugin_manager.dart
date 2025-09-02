@@ -29,6 +29,12 @@ class PluginManager {
   
   PluginManager(this._serviceLocator);
   
+  /// Initialize the plugin manager
+  Future<void> initialize() async {
+    // Initialize the plugin manager itself
+    // This could load plugin configurations, setup directories, etc.
+  }
+  
   /// Register a plugin
   void registerPlugin(Plugin plugin) {
     if (_plugins.containsKey(plugin.id)) {

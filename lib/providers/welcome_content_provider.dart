@@ -81,6 +81,8 @@ class WelcomeContentProvider extends ContentProvider {
     description: 'Welcome screen content provider with quick actions',
   );
 
+  String get description => 'Welcome screen content provider with quick actions';
+
   bool _isInitialized = false;
   bool _isDisposed = false;
 
