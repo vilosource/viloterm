@@ -16,7 +16,6 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   late MultiSplitViewController _horizontalController;
-  late MultiSplitViewController _verticalController;
 
   @override
   void initState() {
@@ -25,7 +24,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
   
   void _initializeControllers() {
-    // Initialize with fixed areas to prevent sharing conflicts
+    // Initialize horizontal controller only
     _horizontalController = MultiSplitViewController(
       areas: [
         Area(weight: 0.15, minimalWeight: 0.1), // Left sidebar
@@ -33,19 +32,11 @@ class _AppShellState extends ConsumerState<AppShell> {
         Area(weight: 0.15, minimalWeight: 0.1), // Right panel
       ],
     );
-    
-    _verticalController = MultiSplitViewController(
-      areas: [
-        Area(weight: 0.75, minimalWeight: 0.3), // Editor area
-        Area(weight: 0.25, minimalWeight: 0.15), // Bottom panel
-      ],
-    );
   }
 
   @override
   void dispose() {
     _horizontalController.dispose();
-    _verticalController.dispose();
     super.dispose();
   }
 
@@ -76,17 +67,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                     const Sidebar(),
                   
                   // Main Editor Area with Bottom Panel
-                  MultiSplitView(
-                    controller: _verticalController,
-                    axis: Axis.vertical,
-                    children: [
-                      // Editor Area
-                      const EditorArea(),
-                      
-                      // Bottom Panel
-                      if (layoutState.showBottomPanel)
-                        const BottomPanel(),
-                    ],
+                  _MainContentArea(
+                    showBottomPanel: layoutState.showBottomPanel,
                   ),
                   
                   // Right Panel
@@ -209,6 +191,55 @@ class _AppShellState extends ConsumerState<AppShell> {
           const SizedBox(width: 8),
         ],
       ),
+    );
+  }
+}
+
+// Separate widget to isolate the nested MultiSplitView
+class _MainContentArea extends StatefulWidget {
+  final bool showBottomPanel;
+
+  const _MainContentArea({
+    required this.showBottomPanel,
+  });
+
+  @override
+  State<_MainContentArea> createState() => _MainContentAreaState();
+}
+
+class _MainContentAreaState extends State<_MainContentArea> {
+  late MultiSplitViewController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = MultiSplitViewController(
+      areas: [
+        Area(weight: 0.75, minimalWeight: 0.3), // Editor area
+        Area(weight: 0.25, minimalWeight: 0.15), // Bottom panel
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiSplitView(
+      controller: _controller,
+      axis: Axis.vertical,
+      children: [
+        // Editor Area
+        const EditorArea(),
+        
+        // Bottom Panel
+        if (widget.showBottomPanel)
+          const BottomPanel(),
+      ],
     );
   }
 }

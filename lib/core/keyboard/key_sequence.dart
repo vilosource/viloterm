@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'key_combination.dart';
+import 'keyboard_manager.dart';
 
 /// Represents a sequence of key combinations for multi-key shortcuts
 class KeySequence {

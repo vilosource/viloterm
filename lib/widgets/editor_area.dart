@@ -6,6 +6,8 @@ import 'tab_bar.dart';
 import 'welcome_tab.dart';
 import 'html_viewer_tab.dart';
 import 'terminal_tab.dart';
+import '../providers/terminal_content_provider.dart';
+import '../core/models/tab_model.dart';
 
 class EditorArea extends ConsumerStatefulWidget {
   const EditorArea({super.key});
@@ -101,10 +103,21 @@ class _EditorAreaState extends ConsumerState<EditorArea> {
           filePath: tab.filePath,
         );
       case TabType.terminal:
-        return TerminalTab(
-          tabId: tab.id,
+        // Use the terminal content provider with enhanced terminal
+        final provider = TerminalContentProvider();
+        // Initialize the provider if needed
+        if (!provider.isInitialized) {
+          provider.initialize();
+        }
+        final tabModel = TabModel(
+          id: tab.id,
           title: tab.title,
+          contentType: 'terminal',
+          metadata: {
+            'type': 'local',
+          },
         );
+        return provider.buildContent(context, tabModel);
       default:
         return Center(
           child: Text('Unknown tab type: ${tab.type}'),

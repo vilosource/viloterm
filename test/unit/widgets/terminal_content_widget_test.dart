@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:viloterm/widgets/terminal_content_widget.dart';
 import 'package:viloterm/core/models/tab_model.dart';

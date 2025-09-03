@@ -273,14 +273,14 @@ void main() {
           contentType: 'terminal',
           metadata: {
             'buffer': '''
-$ ls -la
+\$ ls -la
 total 48
 drwxr-xr-x  6 user user 4096 Jan 1 12:00 .
 drwxr-xr-x 10 user user 4096 Jan 1 11:00 ..
 -rw-r--r--  1 user user  220 Jan 1 10:00 .bashrc
-$ echo "Hello World"
+\$ echo "Hello World"
 Hello World
-$ pwd
+\$ pwd
 /home/user/project
             ''',
           },

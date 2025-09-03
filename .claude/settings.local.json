@@ -17,7 +17,10 @@
       "Bash(/home/kuja/flutter/bin/flutter test test/unit/providers/welcome_content_provider_test.dart)",
       "Bash(dart analyze:*)",
       "Bash(/home/kuja/flutter/bin/flutter analyze lib/)",
-      "WebSearch"
+      "WebSearch",
+      "Bash(ls:*)",
+      "Read(/home/kuja/.pub-cache/hosted/pub.dev/xterm-4.0.0/lib/src/**)",
+      "WebFetch(domain:github.com)"
     ],
     "deny": [],
     "ask": []

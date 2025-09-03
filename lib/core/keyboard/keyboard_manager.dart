@@ -4,6 +4,7 @@ import 'key_binding.dart';
 import 'key_combination.dart';
 import 'key_sequence.dart';
 import 'key_context.dart';
+import 'context_evaluator.dart';
 import '../services/service_locator.dart';
 import '../commands/command_executor.dart';
 import '../commands/command_context.dart';
@@ -70,26 +71,107 @@ class KeyboardManager {
 
   /// Register a key binding
   void registerKeyBinding(KeyBinding binding) {
-    final key = binding.toKey();
-    
-    if (_bindings.containsKey(key)) {
-      final existing = _bindings[key]!;
-      
-      // Handle conflict based on priority
-      if (binding.priority.value > existing.priority.value) {
-        // New binding has higher priority
-        _bindings[key] = binding;
-        _addShadowedBinding(key, existing);
-      } else if (binding.priority.value == existing.priority.value) {
-        // Same priority - conflict
-        throw KeyBindingConflictException(
-          'Key binding $key conflicts with existing binding ${existing.id}'
-        );
-      }
-      // Lower priority - ignore
-    } else {
-      _bindings[key] = binding;
+    // Store by ID for easy lookup
+    _bindings[binding.id] = binding;
+  }
+
+  /// Register multiple bindings at once
+  void registerBindings(List<KeyBinding> bindings) {
+    for (final binding in bindings) {
+      registerKeyBinding(binding);
     }
+  }
+
+  /// Unregister multiple bindings at once
+  void unregisterBindings(List<String> ids) {
+    for (final id in ids) {
+      unregisterBinding(id);
+    }
+  }
+
+  /// Detect conflicts with an existing binding
+  List<KeyBinding> detectConflicts(KeyBinding binding) {
+    final conflicts = <KeyBinding>[];
+    for (final existing in _bindings.values) {
+      if (existing.id == binding.id) continue;
+      if (existing.keyCombination != binding.keyCombination) continue;
+      
+      // Check if contexts overlap
+      if (_contextsOverlap(existing.when, binding.when)) {
+        conflicts.add(existing);
+      }
+    }
+    return conflicts;
+  }
+
+  /// Check if two context expressions overlap
+  bool _contextsOverlap(String? context1, String? context2) {
+    // Both global
+    if (context1 == null && context2 == null) return true;
+    
+    // One is global (overlaps with everything)
+    if (context1 == null || context2 == null) return true;
+    
+    // If contexts are the same, they overlap
+    if (context1 == context2) return true;
+    
+    // Check for mutually exclusive contexts
+    // These are common patterns that are mutually exclusive
+    final exclusivePairs = [
+      ['editorFocus', 'terminalFocus'],
+      ['editorTextFocus', 'terminalFocus'],
+      ['editorReadonly', 'editorEditable'],
+    ];
+    
+    for (final pair in exclusivePairs) {
+      if ((context1 == pair[0] && context2 == pair[1]) ||
+          (context1 == pair[1] && context2 == pair[0])) {
+        return false;  // Mutually exclusive contexts don't overlap
+      }
+    }
+    
+    // For other contexts, assume they could potentially overlap
+    // A more sophisticated implementation would parse and evaluate the expressions
+    return true;
+  }
+
+  /// Resolve a binding for a given combination and context
+  KeyBinding? resolveBinding(KeyCombination combination, KeyContext context) {
+    final candidates = <KeyBinding>[];
+    
+    for (final binding in _bindings.values) {
+      if (binding.keyCombination != combination) continue;
+      if (!binding.matchesContext(context)) continue;
+      candidates.add(binding);
+    }
+    
+    if (candidates.isEmpty) return null;
+    
+    // Sort by priority and specificity
+    candidates.sort((a, b) {
+      // First by priority
+      final priorityCompare = b.priority.value.compareTo(a.priority.value);
+      if (priorityCompare != 0) return priorityCompare;
+      
+      // Then by source (user > extension > default > system)
+      final sourceOrder = {
+        BindingSource.user: 3,
+        BindingSource.extension: 2,
+        BindingSource.default_: 1,
+        BindingSource.system: 0,
+      };
+      final sourceA = sourceOrder[a.source] ?? 0;
+      final sourceB = sourceOrder[b.source] ?? 0;
+      final sourceCompare = sourceB.compareTo(sourceA);
+      if (sourceCompare != 0) return sourceCompare;
+      
+      // Then by context specificity (specific context > global)
+      final aSpecific = a.when != null ? 1 : 0;
+      final bSpecific = b.when != null ? 1 : 0;
+      return bSpecific.compareTo(aSpecific);
+    });
+    
+    return candidates.first;
   }
 
   /// Register a key sequence binding
@@ -99,7 +181,7 @@ class KeyboardManager {
 
   /// Unregister a key binding by ID
   void unregisterKeyBinding(String bindingId) {
-    _bindings.removeWhere((_, binding) => binding.id == bindingId);
+    _bindings.remove(bindingId);
     
     // Also remove from shadowed bindings
     for (final key in _shadowedBindings.keys.toList()) {
@@ -110,10 +192,21 @@ class KeyboardManager {
     }
   }
 
-  /// Get a binding by key combination string
-  KeyBinding? getBinding(String keyString) {
-    final globalKey = '$keyString:global';
-    return _bindings[globalKey];
+  /// Unregister a binding (alias for unregisterKeyBinding)
+  void unregisterBinding(String bindingId) {
+    unregisterKeyBinding(bindingId);
+  }
+
+  /// Get a binding by ID
+  KeyBinding? getBinding(String id) {
+    return _bindings[id];
+  }
+
+  /// Get bindings by command ID
+  List<KeyBinding> getBindingsByCommand(String commandId) {
+    return _bindings.values
+        .where((b) => b.commandId == commandId)
+        .toList();
   }
 
   /// Get the active binding for a key string considering context
@@ -245,6 +338,31 @@ class KeyboardManager {
     _shadowedBindings.clear();
     _sequences.clear();
     _clearSequence();
+  }
+
+  /// Clear bindings (alias)
+  void clearBindings() {
+    clearAll();
+  }
+
+  /// Export bindings to JSON
+  List<Map<String, dynamic>> exportToJson() {
+    return _bindings.values.map((b) => b.toJson()).toList();
+  }
+
+  /// Import bindings from JSON
+  void importFromJson(List<dynamic> json) {
+    for (final item in json) {
+      if (item is Map<String, dynamic>) {
+        final binding = KeyBinding.fromJson(item);
+        registerBinding(binding);
+      }
+    }
+  }
+
+  /// Register a binding (alternative name)
+  void registerBinding(KeyBinding binding) {
+    registerKeyBinding(binding);
   }
 
   /// Dispose resources
@@ -407,4 +525,24 @@ class KeyBindingConflictException implements Exception {
   
   @override
   String toString() => 'KeyBindingConflictException: $message';
+}
+
+/// Exception thrown when a key binding is invalid
+class InvalidKeyBindingException implements Exception {
+  final String message;
+  
+  const InvalidKeyBindingException(this.message);
+  
+  @override
+  String toString() => 'InvalidKeyBindingException: $message';
+}
+
+/// Exception thrown when a context expression is invalid
+class InvalidContextExpressionException implements Exception {
+  final String message;
+  
+  const InvalidContextExpressionException(this.message);
+  
+  @override
+  String toString() => 'InvalidContextExpressionException: $message';
 }

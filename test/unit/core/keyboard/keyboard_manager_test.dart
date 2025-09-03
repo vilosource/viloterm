@@ -4,7 +4,6 @@ import 'package:viloterm/core/keyboard/keyboard_manager.dart';
 import 'package:viloterm/core/keyboard/key_binding.dart';
 import 'package:viloterm/core/keyboard/key_combination.dart';
 import 'package:viloterm/core/keyboard/key_sequence.dart';
-import 'package:viloterm/core/keyboard/key_context.dart';
 import 'package:viloterm/core/services/service_locator.dart';
 import 'package:viloterm/core/commands/command_executor.dart';
 
@@ -92,7 +91,7 @@ class MockRawKeyEventData extends RawKeyEventData {
   }
   
   @override
-  PhysicalKeyboardKey get physicalKey => PhysicalKeyboardKey.findKeyByKeyId(logicalKey.keyId) ?? PhysicalKeyboardKey.none;
+  PhysicalKeyboardKey get physicalKey => PhysicalKeyboardKey.hyper; // Mock physical key
 }
 
 // Mock services
@@ -708,7 +707,7 @@ void main() {
         commandId: 'user.override',
         keyCombination: KeyCombination(key: LogicalKeyboardKey.keyP, ctrl: true),
         source: BindingSource.user,
-        priority: BindingPriority.user,
+        priority: BindingPriority.high,
       ));
       
       final activeBinding = keyboardManager.getBinding('Ctrl+P');

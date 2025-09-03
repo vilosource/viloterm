@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter/services.dart';
 
-/// Represents a key combination (key + modifiers) for keyboard shortcuts
+/// Represents a keyboard key combination with modifiers
 class KeyCombination {
   final LogicalKeyboardKey key;
   final bool ctrl;
@@ -17,7 +17,7 @@ class KeyCombination {
     this.meta = false,
   });
 
-  /// Create a KeyCombination from a raw key event
+  /// Creates a KeyCombination from a RawKeyEvent
   factory KeyCombination.fromEvent(RawKeyEvent event) {
     return KeyCombination(
       key: event.logicalKey,
@@ -28,21 +28,36 @@ class KeyCombination {
     );
   }
 
-  /// Parse a key combination from a string (e.g., "Ctrl+S", "Cmd+Shift+P")
-  static KeyCombination? parse(String shortcut) {
-    if (shortcut.trim().isEmpty) return null;
+  /// Returns a string representation of the key combination
+  String toKey() {
+    final parts = <String>[];
+    
+    if (ctrl) parts.add('Ctrl');
+    if (alt) parts.add('Alt');
+    if (shift) parts.add('Shift');
+    if (meta) parts.add(Platform.isMacOS ? 'Cmd' : 'Meta');
+    
+    parts.add(_keyToString(key));
+    
+    return parts.join('+');
+  }
 
+  /// Parses a string representation into a KeyCombination
+  static KeyCombination? parse(String shortcut) {
+    if (shortcut.isEmpty) return null;
+    
     final parts = shortcut.split('+').map((s) => s.trim()).toList();
     if (parts.isEmpty) return null;
-
+    
     var ctrl = false;
     var alt = false;
     var shift = false;
     var meta = false;
-
+    
     // Process modifiers (all parts except the last)
-    for (final part in parts.sublist(0, parts.length - 1)) {
-      switch (part.toLowerCase()) {
+    for (var i = 0; i < parts.length - 1; i++) {
+      final part = parts[i].toLowerCase();
+      switch (part) {
         case 'ctrl':
         case 'control':
           ctrl = true;
@@ -56,54 +71,58 @@ class KeyCombination {
         case 'cmd':
         case 'command':
         case 'meta':
+        case 'win':
+        case 'windows':
           meta = true;
           break;
-        default:
-          return null; // Invalid modifier
       }
     }
-
+    
     // Process the key (last part)
-    final keyStr = parts.last.toLowerCase();
+    final keyStr = parts.last;
     final key = _stringToKey(keyStr);
     if (key == null) return null;
-
-    final combination = KeyCombination(
+    
+    return KeyCombination(
       key: key,
       ctrl: ctrl,
       alt: alt,
       shift: shift,
       meta: meta,
     );
-
-    // Validate the combination
-    if (!_isValidCombination(combination)) {
-      throw InvalidKeyBindingException('Invalid key combination: $shortcut');
-    }
-
-    return combination;
   }
 
-  /// Convert key combination to string representation
-  String toKey() {
-    final parts = <String>[];
-    
-    if (ctrl) parts.add('Ctrl');
-    if (alt) parts.add('Alt');
-    if (shift) parts.add('Shift');
-    if (meta) {
-      parts.add(Platform.isMacOS ? 'Cmd' : 'Meta');
-    }
-    
-    parts.add(_keyToString(key));
-    
-    return parts.join('+');
+  /// Checks if this combination matches a RawKeyEvent
+  bool matches(RawKeyEvent event) {
+    if (event.logicalKey != key) return false;
+    if (event.isControlPressed != ctrl) return false;
+    if (event.isAltPressed != alt) return false;
+    if (event.isShiftPressed != shift) return false;
+    if (event.isMetaPressed != meta) return false;
+    return true;
   }
 
-  /// Check if this combination matches a list of keys
-  bool matches(List<KeyCombination> keys) {
-    if (keys.length != 1) return false;
-    return this == keys.first;
+  /// Returns true if this combination typically starts a key sequence
+  bool get isSequenceStart {
+    // Common sequence starters like Ctrl+K
+    return ctrl && key == LogicalKeyboardKey.keyK;
+  }
+
+  /// Creates a copy with modified properties
+  KeyCombination copyWith({
+    LogicalKeyboardKey? key,
+    bool? ctrl,
+    bool? alt,
+    bool? shift,
+    bool? meta,
+  }) {
+    return KeyCombination(
+      key: key ?? this.key,
+      ctrl: ctrl ?? this.ctrl,
+      alt: alt ?? this.alt,
+      shift: shift ?? this.shift,
+      meta: meta ?? this.meta,
+    );
   }
 
   @override
@@ -118,159 +137,120 @@ class KeyCombination {
   }
 
   @override
-  int get hashCode => Object.hash(key, ctrl, alt, shift, meta);
+  int get hashCode {
+    return Object.hash(key, ctrl, alt, shift, meta);
+  }
 
   @override
   String toString() => toKey();
 
-  /// Convert LogicalKeyboardKey to string
+  /// Converts a LogicalKeyboardKey to a string representation
   static String _keyToString(LogicalKeyboardKey key) {
     // Handle letter keys
-    if (key.keyId >= LogicalKeyboardKey.keyA.keyId && 
+    if (key.keyId >= LogicalKeyboardKey.keyA.keyId &&
         key.keyId <= LogicalKeyboardKey.keyZ.keyId) {
-      return String.fromCharCode(key.keyId - LogicalKeyboardKey.keyA.keyId + 65);
+      final charCode = key.keyId - LogicalKeyboardKey.keyA.keyId + 65; // 'A'
+      return String.fromCharCode(charCode);
     }
     
-    // Handle digit keys
-    if (key.keyId >= LogicalKeyboardKey.digit0.keyId && 
+    // Handle number keys
+    if (key.keyId >= LogicalKeyboardKey.digit0.keyId &&
         key.keyId <= LogicalKeyboardKey.digit9.keyId) {
-      return String.fromCharCode(key.keyId - LogicalKeyboardKey.digit0.keyId + 48);
+      final digit = key.keyId - LogicalKeyboardKey.digit0.keyId;
+      return digit.toString();
     }
-
-    // Handle function keys
-    if (key.keyId >= LogicalKeyboardKey.f1.keyId && 
-        key.keyId <= LogicalKeyboardKey.f12.keyId) {
-      return 'F${key.keyId - LogicalKeyboardKey.f1.keyId + 1}';
-    }
-
+    
     // Handle special keys
-    switch (key) {
-      case LogicalKeyboardKey.escape:
-        return 'Escape';
-      case LogicalKeyboardKey.enter:
-        return 'Enter';
-      case LogicalKeyboardKey.tab:
-        return 'Tab';
-      case LogicalKeyboardKey.space:
-        return 'Space';
-      case LogicalKeyboardKey.backspace:
-        return 'Backspace';
-      case LogicalKeyboardKey.delete:
-        return 'Delete';
-      case LogicalKeyboardKey.arrowUp:
-        return 'ArrowUp';
-      case LogicalKeyboardKey.arrowDown:
-        return 'ArrowDown';
-      case LogicalKeyboardKey.arrowLeft:
-        return 'ArrowLeft';
-      case LogicalKeyboardKey.arrowRight:
-        return 'ArrowRight';
-      case LogicalKeyboardKey.home:
-        return 'Home';
-      case LogicalKeyboardKey.end:
-        return 'End';
-      case LogicalKeyboardKey.pageUp:
-        return 'PageUp';
-      case LogicalKeyboardKey.pageDown:
-        return 'PageDown';
-      default:
-        return key.keyLabel.isNotEmpty ? key.keyLabel : 'Unknown';
+    final specialKeys = {
+      LogicalKeyboardKey.enter: 'Enter',
+      LogicalKeyboardKey.tab: 'Tab',
+      LogicalKeyboardKey.escape: 'Escape',
+      LogicalKeyboardKey.space: 'Space',
+      LogicalKeyboardKey.backspace: 'Backspace',
+      LogicalKeyboardKey.delete: 'Delete',
+      LogicalKeyboardKey.arrowUp: 'ArrowUp',
+      LogicalKeyboardKey.arrowDown: 'ArrowDown',
+      LogicalKeyboardKey.arrowLeft: 'ArrowLeft',
+      LogicalKeyboardKey.arrowRight: 'ArrowRight',
+      LogicalKeyboardKey.home: 'Home',
+      LogicalKeyboardKey.end: 'End',
+      LogicalKeyboardKey.pageUp: 'PageUp',
+      LogicalKeyboardKey.pageDown: 'PageDown',
+      LogicalKeyboardKey.insert: 'Insert',
+    };
+    
+    if (specialKeys.containsKey(key)) {
+      return specialKeys[key]!;
     }
+    
+    // Handle function keys
+    if (key.keyId >= LogicalKeyboardKey.f1.keyId &&
+        key.keyId <= LogicalKeyboardKey.f24.keyId) {
+      final fNum = key.keyId - LogicalKeyboardKey.f1.keyId + 1;
+      return 'F$fNum';
+    }
+    
+    // Default to key label
+    return key.keyLabel.toUpperCase();
   }
 
-  /// Convert string to LogicalKeyboardKey
-  static LogicalKeyboardKey? _stringToKey(String keyStr) {
-    final lower = keyStr.toLowerCase();
-
+  /// Converts a string to a LogicalKeyboardKey
+  static LogicalKeyboardKey? _stringToKey(String str) {
+    final upperStr = str.toUpperCase();
+    
     // Handle single letters
-    if (lower.length == 1 && lower.codeUnitAt(0) >= 97 && lower.codeUnitAt(0) <= 122) {
-      return LogicalKeyboardKey.findKeyByKeyId(
-        LogicalKeyboardKey.keyA.keyId + lower.codeUnitAt(0) - 97
-      );
-    }
-
-    // Handle digits
-    if (lower.length == 1 && lower.codeUnitAt(0) >= 48 && lower.codeUnitAt(0) <= 57) {
-      return LogicalKeyboardKey.findKeyByKeyId(
-        LogicalKeyboardKey.digit0.keyId + lower.codeUnitAt(0) - 48
-      );
-    }
-
-    // Handle function keys
-    if (lower.startsWith('f') && lower.length <= 3) {
-      final numStr = lower.substring(1);
-      final num = int.tryParse(numStr);
-      if (num != null && num >= 1 && num <= 12) {
-        return LogicalKeyboardKey.findKeyByKeyId(
-          LogicalKeyboardKey.f1.keyId + num - 1
-        );
+    if (upperStr.length == 1) {
+      final charCode = upperStr.codeUnitAt(0);
+      if (charCode >= 65 && charCode <= 90) { // A-Z
+        final keyId = LogicalKeyboardKey.keyA.keyId + (charCode - 65);
+        return LogicalKeyboardKey.findKeyByKeyId(keyId);
+      }
+      if (charCode >= 48 && charCode <= 57) { // 0-9
+        final keyId = LogicalKeyboardKey.digit0.keyId + (charCode - 48);
+        return LogicalKeyboardKey.findKeyByKeyId(keyId);
       }
     }
-
-    // Handle special keys
-    switch (lower) {
-      case 'escape':
-        return LogicalKeyboardKey.escape;
-      case 'enter':
-        return LogicalKeyboardKey.enter;
-      case 'tab':
-        return LogicalKeyboardKey.tab;
-      case 'space':
-        return LogicalKeyboardKey.space;
-      case 'backspace':
-        return LogicalKeyboardKey.backspace;
-      case 'delete':
-        return LogicalKeyboardKey.delete;
-      case 'arrowup':
-        return LogicalKeyboardKey.arrowUp;
-      case 'arrowdown':
-        return LogicalKeyboardKey.arrowDown;
-      case 'arrowleft':
-        return LogicalKeyboardKey.arrowLeft;
-      case 'arrowright':
-        return LogicalKeyboardKey.arrowRight;
-      case 'home':
-        return LogicalKeyboardKey.home;
-      case 'end':
-        return LogicalKeyboardKey.end;
-      case 'pageup':
-        return LogicalKeyboardKey.pageUp;
-      case 'pagedown':
-        return LogicalKeyboardKey.pageDown;
-      default:
-        return null;
+    
+    // Handle special key names
+    final specialKeyMap = {
+      'ENTER': LogicalKeyboardKey.enter,
+      'TAB': LogicalKeyboardKey.tab,
+      'ESCAPE': LogicalKeyboardKey.escape,
+      'ESC': LogicalKeyboardKey.escape,
+      'SPACE': LogicalKeyboardKey.space,
+      'BACKSPACE': LogicalKeyboardKey.backspace,
+      'DELETE': LogicalKeyboardKey.delete,
+      'DEL': LogicalKeyboardKey.delete,
+      'ARROWUP': LogicalKeyboardKey.arrowUp,
+      'UP': LogicalKeyboardKey.arrowUp,
+      'ARROWDOWN': LogicalKeyboardKey.arrowDown,
+      'DOWN': LogicalKeyboardKey.arrowDown,
+      'ARROWLEFT': LogicalKeyboardKey.arrowLeft,
+      'LEFT': LogicalKeyboardKey.arrowLeft,
+      'ARROWRIGHT': LogicalKeyboardKey.arrowRight,
+      'RIGHT': LogicalKeyboardKey.arrowRight,
+      'HOME': LogicalKeyboardKey.home,
+      'END': LogicalKeyboardKey.end,
+      'PAGEUP': LogicalKeyboardKey.pageUp,
+      'PAGEDOWN': LogicalKeyboardKey.pageDown,
+      'INSERT': LogicalKeyboardKey.insert,
+      'INS': LogicalKeyboardKey.insert,
+    };
+    
+    if (specialKeyMap.containsKey(upperStr)) {
+      return specialKeyMap[upperStr];
     }
-  }
-
-  /// Validate that the key combination is valid
-  static bool _isValidCombination(KeyCombination combination) {
-    // Check for invalid key IDs (0x00000000 represents invalid keys)
-    if (combination.key.keyId == 0x00000000) {
-      return false;
+    
+    // Handle function keys
+    if (upperStr.startsWith('F') && upperStr.length <= 3) {
+      final numStr = upperStr.substring(1);
+      final num = int.tryParse(numStr);
+      if (num != null && num >= 1 && num <= 24) {
+        final keyId = LogicalKeyboardKey.f1.keyId + (num - 1);
+        return LogicalKeyboardKey.findKeyByKeyId(keyId);
+      }
     }
-
-    // Cannot bind to modifier keys themselves
-    final modifierKeys = [
-      LogicalKeyboardKey.controlLeft,
-      LogicalKeyboardKey.controlRight,
-      LogicalKeyboardKey.altLeft,
-      LogicalKeyboardKey.altRight,
-      LogicalKeyboardKey.shiftLeft,
-      LogicalKeyboardKey.shiftRight,
-      LogicalKeyboardKey.metaLeft,
-      LogicalKeyboardKey.metaRight,
-    ];
-
-    return !modifierKeys.contains(combination.key);
+    
+    return null;
   }
-}
-
-/// Exception thrown when an invalid key binding is created
-class InvalidKeyBindingException implements Exception {
-  final String message;
-  
-  const InvalidKeyBindingException(this.message);
-  
-  @override
-  String toString() => 'InvalidKeyBindingException: $message';
 }

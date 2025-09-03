@@ -1,53 +1,75 @@
-import 'dart:convert';
-import 'key_combination.dart';
-import 'key_context.dart';
-import 'context_evaluator.dart';
+import 'package:viloterm/core/keyboard/key_combination.dart';
+import 'package:viloterm/core/keyboard/key_context.dart';
 
 /// Represents the source of a key binding
 enum BindingSource {
   default_('default'),
   user('user'),
-  plugin('plugin');
+  extension('extension'),
+  system('system');
 
-  const BindingSource(this.value);
   final String value;
+  const BindingSource(this.value);
+
+  @override
+  String toString() => value;
 
   static BindingSource fromString(String value) {
-    switch (value) {
-      case 'user':
-        return BindingSource.user;
-      case 'plugin':
-        return BindingSource.plugin;
-      case 'default':
-      default:
-        return BindingSource.default_;
-    }
+    return BindingSource.values.firstWhere(
+      (e) => e.value == value,
+      orElse: () => BindingSource.default_,
+    );
   }
 }
 
 /// Represents the priority of a key binding
 enum BindingPriority {
-  low(0, 'low'),
-  normal(10, 'normal'),
-  high(20, 'high'),
-  user(30, 'user');
+  low(0),
+  normal(1),
+  high(2),
+  critical(3);
 
-  const BindingPriority(this.value, this.stringValue);
   final int value;
-  final String stringValue;
+  const BindingPriority(this.value);
+
+  @override
+  String toString() => name;
 
   static BindingPriority fromString(String value) {
-    switch (value) {
-      case 'low':
-        return BindingPriority.low;
-      case 'high':
-        return BindingPriority.high;
-      case 'user':
-        return BindingPriority.user;
-      case 'normal':
-      default:
-        return BindingPriority.normal;
+    return BindingPriority.values.firstWhere(
+      (e) => e.name == value,
+      orElse: () => BindingPriority.normal,
+    );
+  }
+}
+
+
+/// Evaluates context expressions for key bindings
+class ContextEvaluator {
+  /// Evaluates a when expression against a context
+  static bool evaluate(String expression, KeyContext context) {
+    if (expression.isEmpty) return true;
+    
+    // Handle OR expressions (||)
+    if (expression.contains('||')) {
+      final parts = expression.split('||');
+      return parts.any((part) => evaluate(part.trim(), context));
     }
+    
+    // Handle AND expressions (&&)
+    if (expression.contains('&&')) {
+      final parts = expression.split('&&');
+      return parts.every((part) => evaluate(part.trim(), context));
+    }
+    
+    // Handle NOT expressions (!)
+    if (expression.startsWith('!')) {
+      final subExpr = expression.substring(1).trim();
+      return !evaluate(subExpr, context);
+    }
+    
+    // Simple context variable
+    return context.getBool(expression.trim());
   }
 }
 
@@ -73,23 +95,19 @@ class KeyBinding {
     this.description,
   });
 
-  /// Create a key for this binding (combination + context)
+  /// Generates a unique key for this binding
   String toKey() {
-    return '${keyCombination.toKey()}:${when ?? "global"}';
+    final context = when ?? 'global';
+    return '${keyCombination.toKey()}:$context';
   }
 
-  /// Check if this binding matches the given context
+  /// Checks if this binding matches the given context
   bool matchesContext(KeyContext context) {
     if (when == null) return true;
-    
-    try {
-      return ContextEvaluator.evaluate(when!, context);
-    } catch (e) {
-      return false;
-    }
+    return ContextEvaluator.evaluate(when!, context);
   }
 
-  /// Create a copy with optional overrides
+  /// Creates a copy with modified properties
   KeyBinding copyWith({
     String? id,
     String? commandId,
@@ -112,55 +130,37 @@ class KeyBinding {
     );
   }
 
-  /// Convert to JSON
+  /// Converts to JSON representation
   Map<String, dynamic> toJson() {
-    return {
+    final json = <String, dynamic>{
       'id': id,
       'commandId': commandId,
-      'key': keyCombination.toKey(),
-      if (when != null) 'when': when,
-      if (parameters.isNotEmpty) 'parameters': parameters,
-      'source': source.value,
-      'priority': priority.stringValue,
-      if (description != null) 'description': description,
+      'keyCombination': keyCombination.toKey(),
     };
+    
+    if (when != null) json['when'] = when;
+    if (parameters.isNotEmpty) json['parameters'] = parameters;
+    if (source != BindingSource.default_) json['source'] = source.value;
+    if (priority != BindingPriority.normal) json['priority'] = priority.name;
+    if (description != null) json['description'] = description;
+    
+    return json;
   }
 
-  /// Create from JSON
+  /// Creates from JSON representation
   factory KeyBinding.fromJson(Map<String, dynamic> json) {
-    final keyStr = json['key'] as String;
-    final keyCombination = KeyCombination.parse(keyStr);
-    
-    if (keyCombination == null) {
-      throw ArgumentError('Invalid key combination in JSON: $keyStr');
-    }
-
-    final id = json['id'] as String;
-    final commandId = json['commandId'] as String;
-    
-    if (id.isEmpty || commandId.isEmpty) {
-      throw ArgumentError('ID and commandId cannot be empty');
-    }
-
-    // Validate context expression if present
-    final when = json['when'] as String?;
-    if (when != null && when.isNotEmpty) {
-      try {
-        // Test parse the expression with empty context
-        ContextEvaluator.evaluate(when, KeyContext({}));
-      } catch (e) {
-        throw InvalidContextExpressionException('Invalid context expression: $when');
-      }
-    }
-
     return KeyBinding(
-      id: id,
-      commandId: commandId,
-      keyCombination: keyCombination,
-      when: when,
-      parameters: (json['parameters'] as Map<String, dynamic>?) ?? {},
-      source: BindingSource.fromString(json['source'] as String? ?? 'default'),
-      priority: BindingPriority.fromString(json['priority'] as String? ?? 'normal'),
+      id: json['id'] as String,
+      commandId: json['commandId'] as String,
+      keyCombination: KeyCombination.parse(json['keyCombination'] as String)!,
+      when: json['when'] as String?,
+      parameters: (json['parameters'] as Map<String, dynamic>?) ?? const {},
+      source: json['source'] != null 
+          ? BindingSource.fromString(json['source'] as String)
+          : BindingSource.default_,
+      priority: json['priority'] != null
+          ? BindingPriority.fromString(json['priority'] as String)
+          : BindingPriority.normal,
       description: json['description'] as String?,
     );
   }
@@ -180,37 +180,30 @@ class KeyBinding {
   }
 
   @override
-  int get hashCode => Object.hash(
-    id,
-    commandId,
-    keyCombination,
-    when,
-    parameters,
-    source,
-    priority,
-    description,
-  );
+  int get hashCode {
+    return Object.hash(
+      id,
+      commandId,
+      keyCombination,
+      when,
+      Object.hashAll(parameters.entries),
+      source,
+      priority,
+      description,
+    );
+  }
 
   @override
-  String toString() => 'KeyBinding($id: ${keyCombination.toKey()} -> $commandId)';
+  String toString() {
+    return 'KeyBinding(id: $id, command: $commandId, key: ${keyCombination.toKey()}, when: $when)';
+  }
 
-  /// Helper to compare maps
-  bool _mapsEqual(Map<String, dynamic> a, Map<String, dynamic> b) {
-    if (identical(a, b)) return true;
+  /// Helper to compare maps for equality
+  static bool _mapsEqual(Map<String, dynamic> a, Map<String, dynamic> b) {
     if (a.length != b.length) return false;
-    for (final entry in a.entries) {
-      if (b[entry.key] != entry.value) return false;
+    for (final key in a.keys) {
+      if (!b.containsKey(key) || a[key] != b[key]) return false;
     }
     return true;
   }
-}
-
-/// Exception thrown when an invalid context expression is used
-class InvalidContextExpressionException implements Exception {
-  final String message;
-  
-  const InvalidContextExpressionException(this.message);
-  
-  @override
-  String toString() => 'InvalidContextExpressionException: $message';
 }

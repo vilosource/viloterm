@@ -1,20 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart';
+import 'dart:convert';
+import 'package:flutter_pty/flutter_pty.dart';
+import '../services/pty_service.dart';
 import '../core/content/content_provider.dart';
 import '../core/content/content_capabilities.dart';
 import '../core/content/models/search_models.dart';
 import '../core/models/tab_model.dart';
 import '../core/plugins/plugin.dart';
 import '../widgets/terminal_content_widget.dart';
+import '../widgets/enhanced_terminal_widget.dart';
 
-/// Provides terminal emulator functionality
+/// Provides real terminal emulator functionality using PTY
 /// 
-/// This provider enables terminal emulation within ViloTerm, supporting
-/// both local terminal sessions and SSH connections.
+/// This provider enables real terminal emulation within ViloTerm, supporting
+/// both local terminal sessions and SSH connections using PTY backend.
 class TerminalContentProvider extends ContentProvider {
   final Map<String, Terminal> _terminals = {};
-  final Map<String, List<String>> _commandHistory = {};
-  final Map<String, int> _historyIndex = {};
+  final Map<String, Pty> _ptyInstances = {};
   final Map<String, String> _terminalBuffers = {};
   final Map<String, DateTime> _lastActivityTime = {};
   
@@ -22,7 +25,6 @@ class TerminalContentProvider extends ContentProvider {
   bool _isDisposed = false;
   double _fontSize = 12.0;
   
-  static const int _maxHistorySize = 100;
   static const double _minFontSize = 8.0;
   static const double _maxFontSize = 24.0;
   static const Duration _inactivityTimeout = Duration(minutes: 30);
@@ -47,32 +49,50 @@ class TerminalContentProvider extends ContentProvider {
   String get version => '1.0.0';
 
   @override
-  List<String> get dependencies => [];
-
-  @override
-  PluginMetadata get metadata => PluginMetadata(
-    author: 'ViloTerm',
-    description: 'Terminal emulator with SSH support',
-    keywords: ['terminal', 'ssh', 'shell'],
-  );
-
-  @override
-  Future<void> activate() async {
-    if (!_isInitialized) {
-      await initialize();
-    }
-  }
-
-  @override
-  Future<void> deactivate() async {
-    // Pause terminal operations but don't dispose
-  }
-
-  @override
   List<String> get supportedFileExtensions => [];
 
   @override
   List<String> get supportedMimeTypes => [];
+
+  @override
+  List<String> get dependencies => [];
+
+  @override
+  PluginMetadata get metadata => PluginMetadata(
+        description: description,
+        author: 'ViloTerm Team',
+        homepage: 'https://viloterm.dev',
+      );
+
+  @override
+  Future<void> activate() async {
+    await initialize();
+  }
+
+  @override
+  Future<void> deactivate() async {
+    await dispose();
+  }
+
+  @override
+  Future<Map<String, dynamic>> serializeState(TabModel tab) async {
+    return {
+      'type': tab.metadata['type'],
+      'lastActivity': _lastActivityTime[tab.id]?.toIso8601String(),
+    };
+  }
+
+  @override
+  Future<void> restoreState(TabModel tab, Map<String, dynamic> state) async {
+    // Terminal sessions cannot be restored, create new one
+    tab.metadata['restored'] = true;
+  }
+
+  @override
+  Future<void> replace(TabModel tab, String search, String replace, ReplaceOptions options) async {
+    // Terminal content is not editable for replacement
+    throw UnsupportedError('Terminal content does not support text replacement');
+  }
 
   @override
   ContentCapabilities get capabilities => const ContentCapabilities(
@@ -85,7 +105,7 @@ class TerminalContentProvider extends ContentProvider {
       );
 
   // Plugin interface  
-  String get description => 'Provides terminal emulator functionality with SSH support';
+  String get description => 'Provides real terminal emulator functionality with PTY support';
 
   bool get isInitialized => _isInitialized;
   bool get isDisposed => _isDisposed;
@@ -101,10 +121,13 @@ class TerminalContentProvider extends ContentProvider {
   Future<void> dispose() async {
     if (_isDisposed) return;
     
-    // Dispose all terminals and clear resources
+    // Dispose all PTY instances and terminals
+    for (final pty in _ptyInstances.values) {
+      pty.kill();
+    }
+    
     _terminals.clear();
-    _commandHistory.clear();
-    _historyIndex.clear();
+    _ptyInstances.clear();
     _terminalBuffers.clear();
     _lastActivityTime.clear();
     
@@ -127,10 +150,11 @@ class TerminalContentProvider extends ContentProvider {
     final id = 'term-${DateTime.now().millisecondsSinceEpoch}';
     return TabModel(
       id: id,
-      title: 'Terminal ${_terminals.length + 1}',
+      title: 'Terminal',
       contentType: 'terminal',
       metadata: {
         'type': 'local',
+        'cwd': '/home/user',
       },
     );
   }
@@ -157,7 +181,7 @@ class TerminalContentProvider extends ContentProvider {
 
   @override
   Widget buildContent(BuildContext context, TabModel tab) {
-    return TerminalContentWidget(
+    return EnhancedTerminalWidget(
       tab: tab,
       provider: this,
     );
@@ -189,22 +213,30 @@ class TerminalContentProvider extends ContentProvider {
         maxLines: 10000, // Limit buffer size for performance
       );
       
-      _terminals[tab.id] = terminal;
-      _commandHistory[tab.id] = [];
-      _historyIndex[tab.id] = -1;
-      _lastActivityTime[tab.id] = DateTime.now();
+      // Create PTY instance
+      final pty = PTYService.createLocalTerminal();
       
-      // Set up terminal output listener to capture buffer
+      // Connect terminal to PTY
       terminal.onOutput = (data) {
-        _terminalBuffers[tab.id] = (_terminalBuffers[tab.id] ?? '') + data;
-        tab.metadata['buffer'] = _terminalBuffers[tab.id];
-        _lastActivityTime[tab.id] = DateTime.now();
+        pty.write(const Utf8Encoder().convert(data));
       };
       
-      // Show welcome message for new terminals
-      if (tab.metadata['type'] == 'local') {
-        _showWelcomeMessage(terminal);
-      }
+      pty.output.listen((data) {
+        terminal.write(String.fromCharCodes(data));
+        _terminalBuffers[tab.id] = (_terminalBuffers[tab.id] ?? '') + String.fromCharCodes(data);
+        tab.metadata['buffer'] = _terminalBuffers[tab.id];
+        _lastActivityTime[tab.id] = DateTime.now();
+      });
+      
+      // Handle PTY exit
+      pty.exitCode.then((code) {
+        terminal.write('\r\n[Process exited with code $code]\r\n');
+        tab.metadata['exited'] = true;
+      });
+      
+      _ptyInstances[tab.id] = pty;
+      _terminals[tab.id] = terminal;
+      _lastActivityTime[tab.id] = DateTime.now();
     } else {
       _lastActivityTime[tab.id] = DateTime.now();
     }
@@ -224,29 +256,34 @@ class TerminalContentProvider extends ContentProvider {
     });
     
     for (final id in idsToRemove) {
-      disposeTerminal(id);
+      _ptyInstances[id]?.kill();
+      _ptyInstances.remove(id);
+      _terminals.remove(id);
+      _terminalBuffers.remove(id);
+      _lastActivityTime.remove(id);
     }
   }
 
-  bool hasTerminal(String tabId) {
-    return _terminals.containsKey(tabId);
-  }
-
   Future<void> disposeTerminal(String tabId) async {
+    _ptyInstances[tabId]?.kill();
+    _ptyInstances.remove(tabId);
     _terminals.remove(tabId);
-    _commandHistory.remove(tabId);
-    _historyIndex.remove(tabId);
     _terminalBuffers.remove(tabId);
     _lastActivityTime.remove(tabId);
   }
+  
+  /// Resize terminal (for PTY support)
+  void resizeTerminal(String tabId, int rows, int cols) {
+    _ptyInstances[tabId]?.resize(rows, cols);
+  }
 
-  // Terminal operations
+  // Terminal operations (simplified for PTY)
   Future<void> writeToTerminal(TabModel tab, String text) async {
     final terminal = await getOrCreateTerminal(tab);
     terminal.write(text);
     tab.metadata['lastWrite'] = text;
   }
-
+  
   Future<void> clearTerminal(TabModel tab) async {
     final terminal = await getOrCreateTerminal(tab);
     terminal.write('\x1b[2J\x1b[H'); // Clear screen and move cursor to home
@@ -254,136 +291,91 @@ class TerminalContentProvider extends ContentProvider {
   }
 
   Future<void> resetTerminal(TabModel tab) async {
-    final terminal = Terminal();
-    _terminals[tab.id] = terminal;
+    // Dispose existing PTY and terminal
+    await disposeTerminal(tab.id);
     
-    if (tab.metadata['type'] == 'local') {
-      _showWelcomeMessage(terminal);
-    }
-    
+    // Create new one (will be created on next getOrCreateTerminal call)
     tab.metadata['reset'] = true;
   }
 
-  void _showWelcomeMessage(Terminal terminal) {
-    terminal.write('Welcome to ViloTerm Terminal\r\n');
-    terminal.write('Local terminal simulation\r\n');
-    terminal.write('\r\n');
-    terminal.write('Available commands:\r\n');
-    terminal.write('  help     - Show help message\r\n');
-    terminal.write('  clear    - Clear terminal\r\n');
-    terminal.write('  echo     - Echo text\r\n');
-    terminal.write('  exit     - Close terminal\r\n');
-    terminal.write('\r\n');
-    terminal.write('viloterm@localhost:~\$ ');
+  // Font size management
+  void increaseFontSize() {
+    if (_fontSize < _maxFontSize) {
+      _fontSize += 1.0;
+    }
   }
 
-  /// Handles command input with improved command processing
-  Future<void> handleCommand(TabModel tab, String? command) async {
-    if (command == null || command.trim().isEmpty) return;
+  void decreaseFontSize() {
+    if (_fontSize > _minFontSize) {
+      _fontSize -= 1.0;
+    }
+  }
+
+  void setFontSize(double size) {
+    _fontSize = size.clamp(_minFontSize, _maxFontSize);
+  }
+
+  Future<void> disconnectSSH(TabModel tab) async {
+    tab.metadata['connectionStatus'] = 'disconnected';
     
     final terminal = await getOrCreateTerminal(tab);
-    final trimmedCommand = command.trim();
-    
-    // Add to history only if different from last command
-    final history = _commandHistory[tab.id] ?? [];
-    if (history.isEmpty || history.last != trimmedCommand) {
-      history.add(trimmedCommand);
-      
-      // Limit history size
-      if (history.length > _maxHistorySize) {
-        history.removeAt(0);
-      }
-      
-      _commandHistory[tab.id] = history;
-    }
-    
-    _historyIndex[tab.id] = history.length;
-    tab.metadata['lastCommand'] = trimmedCommand;
-    
-    // Process command
-    terminal.write('\r\n');
-    await _processCommand(terminal, trimmedCommand, tab);
-    
-    // Show prompt
-    if (tab.metadata['type'] == 'ssh') {
-      final username = tab.metadata['username'] ?? 'user';
-      final host = tab.metadata['host'] ?? 'unknown';
-      terminal.write('$username@$host:~\$ ');
+    terminal.write('\r\nConnection closed.\r\n');
+  }
+
+  TerminalTheme getTerminalTheme({required bool isDark}) {
+    if (isDark) {
+      return const TerminalTheme(
+        cursor: Color(0xFFE0E0E0),
+        selection: Color(0x40808080),
+        foreground: Color(0xFFE0E0E0),
+        background: Color(0xFF1E1E1E),
+        black: Color(0xFF000000),
+        red: Color(0xFFCD3131),
+        green: Color(0xFF0DBC79),
+        yellow: Color(0xFFE5E510),
+        blue: Color(0xFF2472C8),
+        magenta: Color(0xFFBC3FBC),
+        cyan: Color(0xFF11A8CD),
+        white: Color(0xFFE5E5E5),
+        brightBlack: Color(0xFF666666),
+        brightRed: Color(0xFFF14C4C),
+        brightGreen: Color(0xFF23D18B),
+        brightYellow: Color(0xFFF5F543),
+        brightBlue: Color(0xFF3B8EEA),
+        brightMagenta: Color(0xFFD670D6),
+        brightCyan: Color(0xFF29B8DB),
+        brightWhite: Color(0xFFFFFFFF),
+        searchHitBackground: Color(0xFF444444),
+        searchHitBackgroundCurrent: Color(0xFF666666),
+        searchHitForeground: Color(0xFFFFFFFF),
+      );
     } else {
-      terminal.write('viloterm@localhost:~\$ ');
+      return const TerminalTheme(
+        cursor: Color(0xFF000000),
+        selection: Color(0x40404040),
+        foreground: Color(0xFF1E1E1E),
+        background: Color(0xFFFAFAFA),
+        black: Color(0xFF000000),
+        red: Color(0xFFCD3131),
+        green: Color(0xFF00BC00),
+        yellow: Color(0xFF949800),
+        blue: Color(0xFF0451A5),
+        magenta: Color(0xFFBC05BC),
+        cyan: Color(0xFF0598BC),
+        white: Color(0xFF555555),
+        brightBlack: Color(0xFF686868),
+        brightRed: Color(0xFFCD3131),
+        brightGreen: Color(0xFF00BC00),
+        brightYellow: Color(0xFF949800),
+        brightBlue: Color(0xFF0451A5),
+        brightMagenta: Color(0xFFBC05BC),
+        brightCyan: Color(0xFF0598BC),
+        brightWhite: Color(0xFFA5A5A5),
+        searchHitBackground: Color(0xFFDDDDDD),
+        searchHitBackgroundCurrent: Color(0xFFBBBBBB),
+        searchHitForeground: Color(0xFF000000),
+      );
     }
-  }
-  
-  /// Processes individual commands with better command recognition
-  Future<void> _processCommand(Terminal terminal, String command, TabModel tab) async {
-    // Built-in command handling
-    if (command == 'clear') {
-      terminal.write('\x1b[2J\x1b[H'); // Clear screen and move cursor to home
-      _terminalBuffers[tab.id] = '';
-    } else if (command == 'help') {
-      _showHelpMessage(terminal);
-    } else if (command.startsWith('echo ')) {
-      terminal.write('${command.substring(5)}\r\n');
-    } else if (command == 'pwd') {
-      final cwd = tab.metadata['cwd'] ?? '/home/user';
-      terminal.write('$cwd\r\n');
-    } else if (command == 'ls') {
-      terminal.write('Documents  Downloads  Pictures  Projects\r\n');
-    } else if (command == 'date') {
-      terminal.write('${DateTime.now()}\r\n');
-    } else if (command == 'whoami') {
-      final username = tab.metadata['username'] ?? 'user';
-      terminal.write('$username\r\n');
-    } else if (command == 'exit') {
-      terminal.write('Goodbye!\r\n');
-      // Mark tab for closing
-      tab.metadata['shouldClose'] = true;
-    } else {
-      terminal.write('$command: command not found\r\n');
-      terminal.write('Type "help" for available commands\r\n');
-    }
-  }
-  
-  void _showHelpMessage(Terminal terminal) {
-    terminal.write('Available commands:\r\n');
-    terminal.write('  help     - Show this help message\r\n');
-    terminal.write('  clear    - Clear terminal screen\r\n');
-    terminal.write('  echo     - Echo text to terminal\r\n');
-    terminal.write('  pwd      - Print working directory\r\n');
-    terminal.write('  ls       - List directory contents\r\n');
-    terminal.write('  date     - Show current date and time\r\n');
-    terminal.write('  whoami   - Display current user\r\n');
-    terminal.write('  exit     - Close terminal\r\n');
-  }
-
-  List<String> getCommandHistory(TabModel tab) {
-    return List<String>.from(_commandHistory[tab.id] ?? []);
-  }
-
-  Future<String?> getPreviousCommand(TabModel tab) async {
-    final history = _commandHistory[tab.id] ?? [];
-    var index = _historyIndex[tab.id] ?? history.length;
-    
-    if (index > 0) {
-      index--;
-      _historyIndex[tab.id] = index;
-      return history[index];
-    }
-    
-    return null;
-  }
-
-  Future<String?> getNextCommand(TabModel tab) async {
-    final history = _commandHistory[tab.id] ?? [];
-    var index = _historyIndex[tab.id] ?? -1;
-    
-    if (index < history.length - 1) {
-      index++;
-      _historyIndex[tab.id] = index;
-      return history[index];
-    }
-    
-    return null;
   }
 
   /// Validates SSH connection parameters
@@ -409,30 +401,6 @@ class TerminalContentProvider extends ContentProvider {
     if (username.isEmpty || username.length > 32) return false;
     
     return true;
-  }
-
-  Future<void> connectSSH(TabModel tab) async {
-    tab.metadata['connectionStatus'] = 'connecting';
-    
-    // Simulate connection (in real implementation, would use SSH library)
-    await Future.delayed(const Duration(seconds: 1));
-    
-    // For demo, randomly succeed or fail
-    final success = DateTime.now().millisecondsSinceEpoch % 2 == 0;
-    tab.metadata['connectionStatus'] = success ? 'connected' : 'failed';
-    
-    if (success) {
-      final terminal = await getOrCreateTerminal(tab);
-      terminal.write('Connected to ${tab.metadata['host']}\r\n');
-      terminal.write('${tab.metadata['username']}@${tab.metadata['host']}:~\$ ');
-    }
-  }
-
-  Future<void> disconnectSSH(TabModel tab) async {
-    tab.metadata['connectionStatus'] = 'disconnected';
-    
-    final terminal = await getOrCreateTerminal(tab);
-    terminal.write('\r\nConnection closed.\r\n');
   }
 
   // Clipboard operations
@@ -464,151 +432,59 @@ class TerminalContentProvider extends ContentProvider {
     if (buffer.isEmpty) return [];
 
     final results = <SearchResult>[];
-    final searchQuery = options.caseSensitive ? query : query.toLowerCase();
-    final searchBuffer = options.caseSensitive ? buffer : buffer.toLowerCase();
-
-    int index = 0;
-    while (index < searchBuffer.length) {
-      final foundIndex = searchBuffer.indexOf(searchQuery, index);
-      if (foundIndex == -1) break;
-
-      // Extract line containing match
-      final lineStart = buffer.lastIndexOf('\n', foundIndex) + 1;
-      final lineEnd = buffer.indexOf('\n', foundIndex);
-      final line = buffer.substring(
-        lineStart,
-        lineEnd == -1 ? buffer.length : lineEnd,
-      );
-
-      results.add(SearchResult(
-        filePath: tab.title,
-        line: _getLineNumber(buffer, foundIndex),
-        column: foundIndex - lineStart + 1,
-        matchedText: buffer.substring(foundIndex, foundIndex + query.length),
-        lineContent: line,
-      ));
-
-      index = foundIndex + 1;
+    final lines = buffer.split('\n');
+    
+    for (int i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      final matches = _findMatches(line, query, options);
+      
+      for (final match in matches) {
+        results.add(SearchResult(
+          filePath: tab.id,
+          line: i + 1,
+          column: match['start']! + 1,
+          lineContent: line,
+          matchedText: query,
+        ));
+      }
     }
-
+    
     return results;
   }
-
-  int _getLineNumber(String content, int index) {
-    return '\n'.allMatches(content.substring(0, index)).length + 1;
-  }
-
-  @override
-  Future<void> replace(
-    TabModel tab,
-    String searchPattern,
-    String replacement,
-    ReplaceOptions options,
-  ) async {
-    throw UnsupportedError('Terminal content cannot be replaced');
-  }
-
-  // State management
-  @override
-  Future<Map<String, dynamic>> serializeState(TabModel tab) async {
-    return {
-      'buffer': tab.metadata['buffer'],
-      'cwd': tab.metadata['cwd'],
-      'history': _commandHistory[tab.id] ?? [],
-      'scrollPosition': tab.metadata['scrollPosition'] ?? 0.0,
-      'type': tab.metadata['type'],
-      'host': tab.metadata['host'],
-      'port': tab.metadata['port'],
-      'username': tab.metadata['username'],
-      'connectionStatus': tab.metadata['connectionStatus'],
-    };
-  }
-
-  @override
-  Future<void> restoreState(TabModel tab, Map<String, dynamic> state) async {
-    tab.metadata['buffer'] = state['buffer'];
-    tab.metadata['cwd'] = state['cwd'];
-    tab.metadata['history'] = state['history'] ?? [];
-    tab.metadata['scrollPosition'] = state['scrollPosition'] ?? 0.0;
-    tab.metadata['type'] = state['type'];
-    tab.metadata['host'] = state['host'];
-    tab.metadata['port'] = state['port'];
-    tab.metadata['username'] = state['username'];
-    tab.metadata['connectionStatus'] = state['connectionStatus'];
+  
+  List<Map<String, int>> _findMatches(String text, String query, SearchOptions options) {
+    final matches = <Map<String, int>>[];
+    final searchText = options.caseSensitive ? text : text.toLowerCase();
+    final searchQuery = options.caseSensitive ? query : query.toLowerCase();
     
-    // Restore command history
-    if (state['history'] != null) {
-      _commandHistory[tab.id] = List<String>.from(state['history']);
-      _historyIndex[tab.id] = _commandHistory[tab.id]!.length;
-    }
-  }
-
-  // Theme and appearance
-  TerminalTheme getTerminalTheme({required bool isDark}) {
-    if (isDark) {
-      return const TerminalTheme(
-        cursor: Color(0xFFE0E0E0),
-        selection: Color(0xFF3A3A3A),
-        foreground: Color(0xFFE0E0E0),
-        background: Color(0xFF000000),
-        black: Color(0xFF000000),
-        red: Color(0xFFCD3131),
-        green: Color(0xFF0DBC79),
-        yellow: Color(0xFFE5E510),
-        blue: Color(0xFF2472C8),
-        magenta: Color(0xFFBC3FBC),
-        cyan: Color(0xFF11A8CD),
-        white: Color(0xFFE5E5E5),
-        brightBlack: Color(0xFF666666),
-        brightRed: Color(0xFFF14C4C),
-        brightGreen: Color(0xFF23D18B),
-        brightYellow: Color(0xFFF5F543),
-        brightBlue: Color(0xFF3B8EEA),
-        brightMagenta: Color(0xFFD670D6),
-        brightCyan: Color(0xFF29B8DB),
-        brightWhite: Color(0xFFFFFFFF),
-        searchHitBackground: Color(0xFFFFFF00),
-        searchHitBackgroundCurrent: Color(0xFFFF8C00),
-        searchHitForeground: Color(0xFF000000),
-      );
+    if (options.useRegex) {
+      try {
+        final regex = RegExp(searchQuery, caseSensitive: options.caseSensitive);
+        final regexMatches = regex.allMatches(searchText);
+        
+        for (final match in regexMatches) {
+          matches.add({'start': match.start, 'end': match.end});
+        }
+      } catch (e) {
+        // Invalid regex, fall back to literal search
+        return _findLiteralMatches(searchText, searchQuery);
+      }
     } else {
-      return const TerminalTheme(
-        cursor: Color(0xFF000000),
-        selection: Color(0xFFE0E0E0),
-        foreground: Color(0xFF000000),
-        background: Color(0xFFFFFFFF),
-        black: Color(0xFF000000),
-        red: Color(0xFFCD3131),
-        green: Color(0xFF00BC00),
-        yellow: Color(0xFF949800),
-        blue: Color(0xFF0451A5),
-        magenta: Color(0xFFBC05BC),
-        cyan: Color(0xFF0598BC),
-        white: Color(0xFF555555),
-        brightBlack: Color(0xFF686868),
-        brightRed: Color(0xFFCD3131),
-        brightGreen: Color(0xFF00BC00),
-        brightYellow: Color(0xFF949800),
-        brightBlue: Color(0xFF0451A5),
-        brightMagenta: Color(0xFFBC05BC),
-        brightCyan: Color(0xFF0598BC),
-        brightWhite: Color(0xFFA5A5A5),
-        searchHitBackground: Color(0xFFFFFF00),
-        searchHitBackgroundCurrent: Color(0xFFFF8C00),
-        searchHitForeground: Color(0xFF000000),
-      );
+      return _findLiteralMatches(searchText, searchQuery);
     }
+    
+    return matches;
   }
-
-  void setFontSize(double size) {
-    _fontSize = size.clamp(_minFontSize, _maxFontSize);
-  }
-
-  void increaseFontSize() {
-    setFontSize(_fontSize + 1);
-  }
-
-  void decreaseFontSize() {
-    setFontSize(_fontSize - 1);
+  
+  List<Map<String, int>> _findLiteralMatches(String text, String query) {
+    final matches = <Map<String, int>>[];
+    int index = 0;
+    
+    while ((index = text.indexOf(query, index)) != -1) {
+      matches.add({'start': index, 'end': index + query.length});
+      index += query.length;
+    }
+    
+    return matches;
   }
 }

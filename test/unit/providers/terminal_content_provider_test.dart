@@ -220,11 +220,11 @@ void main() {
           metadata: {
             'buffer': '''
 Welcome to ViloTerm Terminal
-$ ls
+\$ ls
 file1.txt file2.txt
-$ echo "Hello World"
+\$ echo "Hello World"
 Hello World
-$ pwd
+\$ pwd
 /home/user
             ''',
           },

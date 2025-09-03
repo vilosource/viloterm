@@ -11,11 +11,14 @@ A VSCode-like terminal and HTML viewer application built with Flutter. Features 
 - **Resizable Panels**: All panels can be resized and collapsed
 
 ### Terminal Features
-- **Local Terminal**: Simulated local terminal for basic commands
+- **Real Terminal Emulator**: Full PTY-based terminal with real shell integration
+- **Cross-Platform Shells**: Automatic detection (bash/zsh on Unix, PowerShell/cmd on Windows)
+- **Interactive Programs**: Full support for vim, nano, htop, and other TUI applications
 - **SSH Support**: Connect to remote servers via SSH
-- **Multiple Sessions**: Run multiple terminal sessions in tabs
-- **Terminal Themes**: Customizable color schemes
+- **Multiple Sessions**: Run multiple independent terminal sessions in tabs
+- **Terminal Themes**: Light and dark themes with full ANSI color support
 - **Copy/Paste Support**: Full clipboard integration
+- **Command Execution**: Run any system command, not limited to predefined ones
 
 ### HTML Viewer
 - **WebView Integration**: Full browser engine for complex HTML/CSS/JS
@@ -27,22 +30,30 @@ A VSCode-like terminal and HTML viewer application built with Flutter. Features 
 
 ```
 lib/
-├── main.dart                 # Application entry point
+├── main.dart                    # Application entry point
 ├── screens/
-│   └── app_shell.dart       # Main application shell
+│   └── app_shell.dart          # Main application shell
 ├── widgets/
-│   ├── sidebar.dart         # Left sidebar with activity icons
-│   ├── editor_area.dart     # Main editor area with tabs
-│   ├── tab_bar.dart         # Tab bar implementation
-│   ├── bottom_panel.dart    # Bottom panel (terminal, output, etc.)
-│   ├── right_panel.dart     # Right panel (outline, properties)
-│   ├── welcome_tab.dart     # Welcome screen
-│   ├── html_viewer_tab.dart # HTML viewer implementation
-│   └── terminal_tab.dart    # Terminal emulator with SSH
-└── providers/
-    ├── layout_provider.dart  # Layout state management
-    └── editor_provider.dart  # Editor/tab state management
+│   ├── sidebar.dart            # Left sidebar with activity icons
+│   ├── editor_area.dart        # Main editor area with tabs
+│   ├── tab_bar.dart            # Tab bar implementation
+│   ├── bottom_panel.dart       # Bottom panel (terminal, output, etc.)
+│   ├── right_panel.dart        # Right panel (outline, properties)
+│   ├── welcome_tab.dart        # Welcome screen
+│   ├── html_viewer_tab.dart    # HTML viewer implementation
+│   ├── enhanced_terminal_widget.dart  # Enhanced terminal UI with toolbar
+│   └── terminal_content_widget.dart   # Terminal content display
+├── services/
+│   └── pty_service.dart        # PTY (Pseudo Terminal) service for real shells
+├── providers/
+│   ├── layout_provider.dart    # Layout state management
+│   ├── editor_provider.dart    # Editor/tab state management
+│   └── terminal_content_provider.dart  # Terminal lifecycle and PTY management
+└── core/
+    └── terminal/               # Terminal architecture components
 ```
+
+For detailed terminal architecture, see [Terminal Architecture Documentation](docs/terminal_architecture.md)
 
 ## Quick Start
 
@@ -155,10 +166,30 @@ flutter build linux --release
 
 ## Development
 
+### Documentation
+- [Terminal Architecture](docs/terminal_architecture.md) - Detailed PTY-based terminal implementation
+- [Terminal Developer Guide](docs/terminal_developer_guide.md) - Guide for extending terminal functionality
+- [Development Workflow](docs/DEVELOPMENT_WORKFLOW.md) - TDD workflow and automation
+
 ### State Management
 The app uses Riverpod for state management with providers for:
 - **LayoutProvider**: Manages panel visibility and sizes
 - **EditorProvider**: Manages tabs, panes, and active content
+- **TerminalContentProvider**: Manages terminal instances and PTY lifecycle
+
+### Terminal Development
+The terminal uses a real PTY (Pseudo Terminal) backend:
+```dart
+// Create a new terminal
+final pty = PTYService.createLocalTerminal();
+final terminal = Terminal();
+
+// Connect terminal to PTY
+terminal.onOutput = (data) => pty.write(utf8.encode(data));
+pty.output.listen((data) => terminal.write(String.fromCharCodes(data)));
+```
+
+For more details, see the [Terminal Developer Guide](docs/terminal_developer_guide.md).
 
 ### Adding New Tab Types
 1. Create a new widget in `lib/widgets/`
@@ -211,7 +242,10 @@ sudo apt-get install libgtk-3-0 libblkid1 liblzma5
 - [ ] File explorer tree view
 - [ ] Syntax highlighting for code
 - [ ] Git integration
-- [ ] Multiple terminal types (PowerShell, WSL, etc.)
+- [x] Multiple terminal types (PowerShell, bash, zsh, cmd) - **COMPLETED**
+- [x] Real terminal with PTY support - **COMPLETED**
+- [ ] Terminal profiles and saved configurations
+- [ ] Split terminal panes
 - [ ] Theme customization UI
 - [ ] Settings/preferences panel
 - [ ] Extension system
@@ -221,9 +255,8 @@ sudo apt-get install libgtk-3-0 libblkid1 liblzma5
 
 ### Known Limitations
 - SSH currently only supports password authentication
-- Terminal is basic and doesn't support all escape sequences
-- No file system integration yet
 - WebView performance varies by platform
+- File explorer tree view not yet implemented
 
 ## Contributing
 
@@ -237,7 +270,8 @@ This project is open source. Feel free to use and modify as needed.
 
 Built with:
 - [Flutter](https://flutter.dev/) - UI framework
-- [xterm](https://pub.dev/packages/xterm) - Terminal emulator
+- [xterm](https://pub.dev/packages/xterm) - Terminal display and emulation
+- [flutter_pty](https://pub.dev/packages/flutter_pty) - PTY for real terminal backend
 - [dartssh2](https://pub.dev/packages/dartssh2) - SSH client
 - [webview_flutter](https://pub.dev/packages/webview_flutter) - Web view
 - [Riverpod](https://pub.dev/packages/riverpod) - State management
