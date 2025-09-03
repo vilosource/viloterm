@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 import 'screens/app_shell.dart';
+import 'core/initialization/app_initializer.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  
+  // Initialize core architecture services
+  await AppInitializer.initialize();
   
   // Initialize window manager for desktop
   await windowManager.ensureInitialized();

@@ -39,6 +39,32 @@ class TabModel {
     );
   }
   
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'title': title,
+      'contentType': contentType,
+      'metadata': metadata,
+      'createdAt': createdAt.toIso8601String(),
+      'isModified': isModified,
+      'isPinned': isPinned,
+    };
+  }
+  
+  factory TabModel.fromJson(Map<String, dynamic> json) {
+    return TabModel(
+      id: json['id'] as String,
+      title: json['title'] as String,
+      contentType: json['contentType'] as String,
+      metadata: Map<String, dynamic>.from(json['metadata'] ?? {}),
+      createdAt: json['createdAt'] != null 
+          ? DateTime.parse(json['createdAt'] as String)
+          : DateTime.now(),
+      isModified: json['isModified'] as bool? ?? false,
+      isPinned: json['isPinned'] as bool? ?? false,
+    );
+  }
+  
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
