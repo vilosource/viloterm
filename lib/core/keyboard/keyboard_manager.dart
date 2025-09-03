@@ -178,6 +178,9 @@ class KeyboardManager {
   void registerKeySequence(KeySequenceBinding binding) {
     _sequences[binding.id] = binding;
   }
+  
+  /// Debug: Get sequence count
+  int debugGetSequenceCount() => _sequences.length;
 
   /// Unregister a key binding by ID
   void unregisterKeyBinding(String bindingId) {
@@ -470,10 +473,24 @@ class KeyboardManager {
 
   /// Find a sequence that starts with the given key combination
   String? _findSequenceStart(KeyCombination keyCombo) {
+    // Check if any registered sequence starts with this key
     for (final entry in _sequences.entries) {
-      if (entry.value.sequence.combinations.isNotEmpty &&
-          entry.value.sequence.combinations.first == keyCombo) {
-        return entry.key;
+      if (entry.value.sequence.combinations.isNotEmpty) {
+        final firstCombo = entry.value.sequence.combinations.first;
+        // Check if combinations match
+        if (firstCombo.key == keyCombo.key &&
+            firstCombo.ctrl == keyCombo.ctrl &&
+            firstCombo.alt == keyCombo.alt &&
+            firstCombo.shift == keyCombo.shift &&
+            firstCombo.meta == keyCombo.meta) {
+          // Check if it's a single-key sequence that completes immediately
+          if (entry.value.sequence.combinations.length == 1) {
+            // Execute immediately but don't start sequence mode
+            _executeSequence(entry.value);
+            return null;
+          }
+          return entry.key;
+        }
       }
     }
     return null;
@@ -485,6 +502,17 @@ class KeyboardManager {
     _sequenceStartTime = DateTime.now();
     _sequenceBuffer.clear();
     _sequenceBuffer.add(firstKey);
+    
+    // Set up timeout if specified
+    final sequence = _sequences[sequenceId];
+    if (sequence != null && sequence.timeoutMs != null) {
+      Future.delayed(Duration(milliseconds: sequence.timeoutMs!), () {
+        // Only clear if this sequence is still active
+        if (_activeSequenceId == sequenceId) {
+          _clearSequence();
+        }
+      });
+    }
   }
 
   /// Clear the active sequence

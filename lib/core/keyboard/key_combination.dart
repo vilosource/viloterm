@@ -21,10 +21,10 @@ class KeyCombination {
   factory KeyCombination.fromEvent(RawKeyEvent event) {
     return KeyCombination(
       key: event.logicalKey,
-      ctrl: event.isControlPressed,
-      alt: event.isAltPressed,
-      shift: event.isShiftPressed,
-      meta: event.isMetaPressed,
+      ctrl: event.data.isModifierPressed(ModifierKey.controlModifier),
+      alt: event.data.isModifierPressed(ModifierKey.altModifier),
+      shift: event.data.isModifierPressed(ModifierKey.shiftModifier),
+      meta: event.data.isModifierPressed(ModifierKey.metaModifier),
     );
   }
 
