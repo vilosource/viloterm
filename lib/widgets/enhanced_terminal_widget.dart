@@ -304,160 +304,24 @@ class _EnhancedTerminalWidgetState extends State<EnhancedTerminalWidget>
   }
 
   Widget _buildToolbar(ThemeData theme) {
-    final isSSH = widget.tab.metadata['type'] == 'ssh';
-    final connectionStatus = widget.tab.metadata['connectionStatus'];
-
-    return Container(
-      constraints: BoxConstraints(
-        minHeight: 32,
-        maxHeight: _showSearchBar ? 62 : 32,
-      ),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface.withOpacity(0.95),
-        border: Border(
-          bottom: BorderSide(
-            color: theme.colorScheme.surfaceVariant,
-            width: 1,
-          ),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Main toolbar
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Search bar (only when shown)
+        if (_showSearchBar)
           Container(
-            height: 32,
-            child: Row(
-              children: [
-                const SizedBox(width: 8),
-                // Status indicator
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: _getStatusColor(),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _getStatusColor().withOpacity(0.5),
-                        blurRadius: 4,
-                        spreadRadius: 1,
-                      ),
-                    ],
-                  ),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface.withOpacity(0.95),
+              border: Border(
+                bottom: BorderSide(
+                  color: theme.colorScheme.surfaceVariant,
+                  width: 1,
                 ),
-                const SizedBox(width: 8),
-                // Title
-                Text(
-                  _getTerminalTitle(),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                // FPS indicator (debug)
-                if (_configuration.showPerformanceOverlay)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.secondary.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      '${_currentFps.toStringAsFixed(0)} FPS',
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: theme.colorScheme.secondary,
-                      ),
-                    ),
-                  ),
-                const Spacer(),
-                
-                // Action buttons
-                _buildToolbarButton(
-                  icon: Icons.search,
-                  tooltip: 'Search (Ctrl+F)',
-                  onPressed: () => setState(() => _showSearchBar = !_showSearchBar),
-                ),
-                _buildToolbarButton(
-                  icon: Icons.content_copy,
-                  tooltip: 'Copy (Ctrl+C)',
-                  onPressed: _handleCopy,
-                ),
-                _buildToolbarButton(
-                  icon: Icons.content_paste,
-                  tooltip: 'Paste (Ctrl+V)',
-                  onPressed: _handlePaste,
-                ),
-                
-                const SizedBox(width: 8),
-                
-                // Font size controls
-                _buildToolbarButton(
-                  icon: Icons.remove,
-                  tooltip: 'Decrease font size',
-                  onPressed: () {
-                    setState(() {
-                      _configuration = _configuration.copyWith(
-                        fontSize: (_configuration.fontSize - 1).clamp(8, 32),
-                      );
-                    });
-                    _applyConfiguration();
-                  },
-                ),
-                Text(
-                  '${_configuration.fontSize}',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: theme.colorScheme.onSurface.withOpacity(0.7),
-                  ),
-                ),
-                _buildToolbarButton(
-                  icon: Icons.add,
-                  tooltip: 'Increase font size',
-                  onPressed: () {
-                    setState(() {
-                      _configuration = _configuration.copyWith(
-                        fontSize: (_configuration.fontSize + 1).clamp(8, 32),
-                      );
-                    });
-                    _applyConfiguration();
-                  },
-                ),
-                
-                const SizedBox(width: 8),
-                
-                _buildToolbarButton(
-                  icon: Icons.refresh,
-                  tooltip: connectionStatus == 'disconnected' ? 'Reconnect' : 'Reset',
-                  onPressed: _handleReset,
-                ),
-                
-                if (isSSH && connectionStatus == 'connected')
-                  _buildToolbarButton(
-                    icon: Icons.link_off,
-                    tooltip: 'Disconnect',
-                    onPressed: widget.onDisconnect,
-                  ),
-                
-                _buildToolbarButton(
-                  icon: Icons.settings,
-                  tooltip: 'Configure',
-                  onPressed: () => setState(() => _showConfigPanel = !_showConfigPanel),
-                ),
-                
-                const SizedBox(width: 8),
-              ],
+              ),
             ),
+            child: _buildSearchBar(theme),
           ),
-          
-          // Search bar
-          if (_showSearchBar)
-            _buildSearchBar(theme),
-        ],
-      ),
+      ],
     );
   }
 
@@ -703,38 +567,40 @@ class _EnhancedTerminalWidgetState extends State<EnhancedTerminalWidget>
       _lastFpsUpdate = now;
     }
 
-    return Container(
-      color: _configuration.backgroundColor ?? Colors.black,
-      child: Column(
-        children: [
-          _buildToolbar(theme),
-          _buildConfigPanel(theme),
-          
-          // Terminal view
-          Expanded(
-            child: _isInitialized && _terminal != null
-                ? TerminalView(
-                    _terminal!,
-                    theme: _buildTerminalTheme(isDark),
-                    textStyle: TerminalStyle(
-                      fontSize: _configuration.fontSize.toDouble(),
-                      fontFamily: _configuration.fontFamily,
-                      height: _configuration.lineHeight,
+    return Column(
+      children: [
+        _buildToolbar(theme),
+        _buildConfigPanel(theme),
+        
+        // Terminal view
+        Expanded(
+          child: ClipRect(
+            child: Container(
+              color: _configuration.backgroundColor ?? Colors.black,
+              child: _isInitialized && _terminal != null
+                  ? TerminalView(
+                      _terminal!,
+                      theme: _buildTerminalTheme(isDark),
+                      textStyle: TerminalStyle(
+                        fontSize: _configuration.fontSize.toDouble(),
+                        fontFamily: _configuration.fontFamily,
+                        height: _configuration.lineHeight,
+                      ),
+                      cursorType: _mapCursorStyle(_configuration.cursorStyle),
+                      autofocus: true,
+                      readOnly: false,
+                      hardwareKeyboardOnly: true, // We're on desktop, use hardware keyboard
+                      onSecondaryTapDown: (details, offset) {
+                        _showContextMenu(details.globalPosition);
+                      },
+                    )
+                  : const Center(
+                      child: CircularProgressIndicator(),
                     ),
-                    cursorType: _mapCursorStyle(_configuration.cursorStyle),
-                    autofocus: true,
-                    readOnly: false,
-                    hardwareKeyboardOnly: true, // We're on desktop, use hardware keyboard
-                    onSecondaryTapDown: (details, offset) {
-                      _showContextMenu(details.globalPosition);
-                    },
-                  )
-                : const Center(
-                    child: CircularProgressIndicator(),
-                  ),
+            ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

@@ -180,7 +180,7 @@ class _TerminalContentWidgetState extends State<TerminalContentWidget> {
         children: [
           // Terminal toolbar
           Container(
-            height: widget.showSearchBar ? 60 : 30,
+            height: widget.showSearchBar ? 61 : 31, // Account for border width
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               color: theme.colorScheme.surface.withOpacity(0.3),

@@ -81,11 +81,16 @@ class _EditorAreaState extends ConsumerState<EditorArea> {
           
           // Tab Content
           Expanded(
-            child: IndexedStack(
-              index: pane.tabs.indexWhere((tab) => tab.id == pane.activeTabId),
-              children: pane.tabs.map((tab) {
-                return _buildTabContent(tab);
-              }).toList(),
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.transparent), // Debug constraint boundary
+              ),
+              child: IndexedStack(
+                index: pane.tabs.indexWhere((tab) => tab.id == pane.activeTabId),
+                children: pane.tabs.map((tab) {
+                  return _buildTabContent(tab);
+                }).toList(),
+              ),
             ),
           ),
         ],
